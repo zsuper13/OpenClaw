@@ -111,6 +111,9 @@ function normalizeProviderModelId(provider: string, model: string): string {
   if (provider === "anthropic") {
     return normalizeAnthropicModelId(model);
   }
+  if (provider === "anthropic-vertex") {
+    return normalizeAnthropicModelId(model);
+  }
   if (provider === "vercel-ai-gateway" && !model.includes("/")) {
     // Allow Vercel-specific Claude refs without an upstream prefix.
     const normalizedAnthropicModel = normalizeAnthropicModelId(model);

@@ -13,6 +13,9 @@ export type CacheTtlEntryData = {
 export function isCacheTtlEligibleProvider(provider: string, modelId: string): boolean {
   const normalizedProvider = provider.toLowerCase();
   const normalizedModelId = modelId.toLowerCase();
+  if (normalizedProvider === "anthropic-vertex") {
+    return normalizedModelId.startsWith("claude-");
+  }
   const pluginEligibility = resolveProviderCacheTtlEligibility({
     provider: normalizedProvider,
     context: {

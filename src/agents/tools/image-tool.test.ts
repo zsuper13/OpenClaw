@@ -367,6 +367,31 @@ describe("image tool implicit imageModel config", () => {
     });
   });
 
+  it("uses anthropic-vertex refs when the default provider is anthropic-vertex", async () => {
+    await withTempAgentDir(async (agentDir) => {
+      const adcDir = await fs.mkdtemp(path.join(os.tmpdir(), "openclaw-adc-"));
+      const credentialsPath = path.join(adcDir, "application_default_credentials.json");
+      await fs.writeFile(credentialsPath, "{}", "utf8");
+      vi.stubEnv("GOOGLE_APPLICATION_CREDENTIALS", credentialsPath);
+      vi.stubEnv("OPENAI_API_KEY", "openai-test");
+      try {
+        const cfg: OpenClawConfig = {
+          agents: {
+            defaults: {
+              model: { primary: "anthropic-vertex/claude-sonnet-4-6" },
+            },
+          },
+        };
+        expect(resolveImageModelConfigForTool({ cfg, agentDir })).toEqual({
+          primary: "anthropic-vertex/claude-opus-4-6",
+          fallbacks: ["openai/gpt-5-mini"],
+        });
+      } finally {
+        await fs.rm(adcDir, { recursive: true, force: true });
+      }
+    });
+  });
+
   it("keeps image tool available when primary model supports images (for explicit requests)", async () => {
     // When the primary model supports images, we still keep the tool available
     // because images are auto-injected into prompts. The tool description is

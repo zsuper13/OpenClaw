@@ -59,6 +59,12 @@ const mocks = vi.hoisted(() => {
           source: "env: ANTHROPIC_OAUTH_TOKEN",
         };
       }
+      if (provider === "anthropic-vertex") {
+        return {
+          apiKey: "gcp-vertex-credentials", // pragma: allowlist secret
+          source: "gcloud adc",
+        };
+      }
       return null;
     }),
     hasUsableCustomProviderApiKey: vi.fn().mockReturnValue(false),
@@ -225,6 +231,10 @@ describe("modelsStatusCommand auth overview", () => {
     expect(anthropic).toBeTruthy();
     expect(anthropic?.profiles.labels.join(" ")).toContain("OAuth");
     expect(anthropic?.profiles.labels.join(" ")).toContain("...");
+
+    const anthropicVertex = providers.find((p) => p.provider === "anthropic-vertex");
+    expect(anthropicVertex?.env?.source).toBe("gcloud adc");
+    expect(anthropicVertex?.env?.value).toContain("...");
 
     const openai = providers.find((p) => p.provider === "openai");
     expect(openai?.env?.source).toContain("OPENAI_API_KEY");

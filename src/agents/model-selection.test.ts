@@ -248,6 +248,12 @@ describe("model-selection", () => {
         defaultProvider: "google-vertex",
         expected: { provider: "google-vertex", model: "gemini-3.1-flash-lite-preview" },
       },
+      {
+        name: "normalizes Claude aliases for anthropic-vertex",
+        variants: ["anthropic-vertex/sonnet-4.6", "sonnet-4.6"],
+        defaultProvider: "anthropic-vertex",
+        expected: { provider: "anthropic-vertex", model: "claude-sonnet-4-6" },
+      },
     ])("$name", ({ variants, defaultProvider, expected }) => {
       expectParsedModelVariants(variants, defaultProvider, expected);
     });

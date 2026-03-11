@@ -1,4 +1,5 @@
 import fs from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { withEnvAsync } from "../test-utils/env.js";
@@ -75,6 +76,57 @@ describe("config pruning defaults", () => {
     expect(
       cfg.agents?.defaults?.models?.["anthropic/claude-opus-4-5"]?.params?.cacheRetention,
     ).toBe("short");
+  });
+
+  it("enables Anthropic pruning defaults for anthropic-vertex auth profiles", async () => {
+    const cfg = await loadConfigForHome({
+      auth: {
+        profiles: {
+          "anthropic-vertex:api": { provider: "anthropic-vertex", mode: "api_key" },
+        },
+      },
+      agents: {
+        defaults: {
+          model: { primary: "anthropic-vertex/claude-opus-4-6" },
+        },
+      },
+    });
+
+    expectAnthropicPruningDefaults(cfg);
+    expect(
+      cfg.agents?.defaults?.models?.["anthropic-vertex/claude-opus-4-6"]?.params?.cacheRetention,
+    ).toBe("short");
+  });
+
+  it("enables Anthropic pruning defaults for env-only anthropic-vertex auth", async () => {
+    const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), "openclaw-adc-"));
+    const credentialsPath = path.join(tempDir, "application_default_credentials.json");
+    await fs.writeFile(credentialsPath, JSON.stringify({ project_id: "vertex-project" }), "utf8");
+
+    try {
+      const cfg = await withEnvAsync(
+        {
+          GOOGLE_APPLICATION_CREDENTIALS: credentialsPath,
+          ANTHROPIC_API_KEY: "",
+          ANTHROPIC_OAUTH_TOKEN: "",
+        },
+        async () =>
+          await loadConfigForHome({
+            agents: {
+              defaults: {
+                model: { primary: "anthropic-vertex/claude-opus-4-6" },
+              },
+            },
+          }),
+      );
+
+      expectAnthropicPruningDefaults(cfg);
+      expect(
+        cfg.agents?.defaults?.models?.["anthropic-vertex/claude-opus-4-6"]?.params?.cacheRetention,
+      ).toBe("short");
+    } finally {
+      await fs.rm(tempDir, { recursive: true, force: true });
+    }
   });
 
   it("adds cacheRetention defaults for dated Anthropic primary model refs", async () => {

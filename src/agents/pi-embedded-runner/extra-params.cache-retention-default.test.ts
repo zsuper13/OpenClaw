@@ -41,6 +41,13 @@ describe("cacheRetention default behavior", () => {
     // since that would require API provider setup.
   });
 
+  it("returns 'short' for anthropic-vertex when not configured", () => {
+    applyAndExpectWrapped({
+      modelId: "claude-sonnet-4-6",
+      provider: "anthropic-vertex",
+    });
+  });
+
   it("respects explicit 'none' config", () => {
     applyAndExpectWrapped({
       cfg: {
