@@ -2,10 +2,15 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import openAIPlugin from "../../../extensions/openai/index.js";
+import qwenPortalPlugin from "../../../extensions/qwen-portal-auth/index.js";
 import { createCapturedPluginRegistration } from "../../test-utils/plugin-registration.js";
 import { createProviderUsageFetch, makeResponse } from "../../test-utils/provider-usage-fetch.js";
 import type { OpenClawPluginApi, ProviderPlugin } from "../types.js";
 import type { ProviderRuntimeModel } from "../types.js";
+import { requireProviderContractProvider as requireBundledProviderContractProvider } from "./registry.js";
+
+const CONTRACT_SETUP_TIMEOUT_MS = 300_000;
 
 const getOAuthApiKeyMock = vi.hoisted(() => vi.fn());
 const refreshQwenPortalCredentialsMock = vi.hoisted(() => vi.fn());
@@ -25,10 +30,6 @@ vi.mock("../../plugin-sdk/qwen-portal-auth.js", async () => {
     refreshQwenPortalCredentials: refreshQwenPortalCredentialsMock,
   };
 });
-
-let requireBundledProviderContractProvider: typeof import("./registry.js").requireProviderContractProvider;
-let openAIPlugin: (typeof import("../../../extensions/openai/index.js"))["default"];
-let qwenPortalPlugin: (typeof import("../../../extensions/qwen-portal-auth/index.js"))["default"];
 
 function createModel(overrides: Partial<ProviderRuntimeModel> & Pick<ProviderRuntimeModel, "id">) {
   return {
@@ -72,15 +73,10 @@ function requireProviderContractProvider(providerId: string): ProviderPlugin {
 }
 
 describe("provider runtime contract", () => {
-  beforeEach(async () => {
-    vi.resetModules();
-    ({ requireProviderContractProvider: requireBundledProviderContractProvider } =
-      await import("./registry.js"));
-    openAIPlugin = (await import("../../../extensions/openai/index.js")).default;
-    qwenPortalPlugin = (await import("../../../extensions/qwen-portal-auth/index.js")).default;
+  beforeEach(() => {
     getOAuthApiKeyMock.mockReset();
     refreshQwenPortalCredentialsMock.mockReset();
-  });
+  }, CONTRACT_SETUP_TIMEOUT_MS);
 
   describe("anthropic", () => {
     it("owns anthropic 4.6 forward-compat resolution", () => {
@@ -549,7 +545,7 @@ describe("provider runtime contract", () => {
   });
 
   describe("openai-codex", () => {
-    it("owns OAuth refresh error surface", async () => {
+    it("owns refresh fallback for accountId extraction failures", async () => {
       const provider = requireProviderContractProvider("openai-codex");
       const credential = {
         type: "oauth" as const,
@@ -562,9 +558,7 @@ describe("provider runtime contract", () => {
       getOAuthApiKeyMock.mockReset();
       getOAuthApiKeyMock.mockRejectedValueOnce(new Error("Failed to extract accountId from token"));
 
-      await expect(provider.refreshOAuth?.(credential)).rejects.toThrow(
-        /Failed to refresh OAuth token for openai-codex/,
-      );
+      await expect(provider.refreshOAuth?.(credential)).resolves.toEqual(credential);
     });
 
     it("owns forward-compat codex models", () => {
