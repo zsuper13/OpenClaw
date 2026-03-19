@@ -125,8 +125,25 @@ export const registerTelegramHandlers = ({
       ? Math.max(10, Math.floor(opts.testTimings.mediaGroupFlushMs))
       : MEDIA_GROUP_TIMEOUT_MS;
 
+  const DEFAULT_DOCUMENT_BATCH_WINDOW_MS = 1500;
+  const DOCUMENT_BATCH_WINDOW_MS =
+    typeof opts.testTimings?.documentBatchFlushMs === "number" &&
+    Number.isFinite(opts.testTimings.documentBatchFlushMs)
+      ? Math.max(10, Math.floor(opts.testTimings.documentBatchFlushMs))
+      : (telegramCfg.documentBatchWindowMs ?? DEFAULT_DOCUMENT_BATCH_WINDOW_MS);
+
   const mediaGroupBuffer = new Map<string, MediaGroupEntry>();
   let mediaGroupProcessing: Promise<void> = Promise.resolve();
+
+  // Document batch buffer — collects document messages from the same sender
+  // within a short window and dispatches them as a single processMessage call.
+  type DocumentBatchEntry = {
+    key: string;
+    messages: Array<{ msg: Message; ctx: TelegramContext }>;
+    timer: ReturnType<typeof setTimeout>;
+  };
+  const documentBatchBuffer = new Map<string, DocumentBatchEntry>();
+  let documentBatchProcessing: Promise<void> = Promise.resolve();
 
   type TextFragmentEntry = {
     key: string;
@@ -384,6 +401,77 @@ export const registerTelegramHandlers = ({
     } catch (err) {
       runtime.error?.(danger(`media group handler failed: ${String(err)}`));
     }
+  };
+
+  const processDocumentBatch = async (entry: DocumentBatchEntry) => {
+    try {
+      entry.messages.sort((a, b) => a.msg.message_id - b.msg.message_id);
+
+      const captionMsg = entry.messages.find((m) => m.msg.caption || m.msg.text);
+      const primaryEntry = captionMsg ?? entry.messages[0];
+
+      const allMedia: TelegramMediaRef[] = [];
+
+      for (const { ctx: itemCtx, msg: itemMsg } of entry.messages) {
+        try {
+          const media = await resolveMedia(itemCtx, mediaMaxBytes, opts.token, telegramTransport);
+          if (media) {
+            allMedia.push({
+              path: media.path,
+              contentType: media.contentType,
+              stickerMetadata: media.stickerMetadata,
+            });
+          }
+        } catch (mediaErr) {
+          if (isMediaSizeLimitError(mediaErr)) {
+            const limitMb = Math.round(mediaMaxBytes / (1024 * 1024));
+            await withTelegramApiErrorLogging({
+              operation: "sendMessage",
+              runtime,
+              fn: () =>
+                bot.api.sendMessage(
+                  itemMsg.chat.id,
+                  `⚠️ File too large. Maximum size is ${limitMb}MB.`,
+                  { reply_to_message_id: itemMsg.message_id },
+                ),
+            }).catch(() => {});
+            logger.warn(
+              { chatId: itemMsg.chat.id, error: String(mediaErr) },
+              "document batch: media exceeds size limit",
+            );
+          } else {
+            runtime.error?.(
+              warn(`document batch: skipping file that failed to fetch: ${String(mediaErr)}`),
+            );
+          }
+        }
+      }
+
+      if (
+        allMedia.length === 0 &&
+        !(primaryEntry.msg.text ?? primaryEntry.msg.caption ?? "").trim()
+      ) {
+        return;
+      }
+
+      const storeAllowFrom = await loadStoreAllowFrom();
+      await processMessage(primaryEntry.ctx, allMedia, storeAllowFrom);
+    } catch (err) {
+      runtime.error?.(danger(`document batch handler failed: ${String(err)}`));
+    }
+  };
+
+  const scheduleDocumentBatchFlush = (entry: DocumentBatchEntry) => {
+    clearTimeout(entry.timer);
+    entry.timer = setTimeout(async () => {
+      documentBatchBuffer.delete(entry.key);
+      documentBatchProcessing = documentBatchProcessing
+        .then(async () => {
+          await processDocumentBatch(entry);
+        })
+        .catch(() => undefined);
+      await documentBatchProcessing;
+    }, DOCUMENT_BATCH_WINDOW_MS);
   };
 
   const flushTextFragments = async (entry: TextFragmentEntry) => {
@@ -969,6 +1057,34 @@ export const registerTelegramHandlers = ({
           }, mediaGroupTimeoutMs),
         };
         mediaGroupBuffer.set(mediaGroupId, entry);
+      }
+      return;
+    }
+
+    // Document batch handling — buffer individual document messages from the same sender.
+    // Telegram sends documents without media_group_id, so we collect them in a time window.
+    // Skip batching for messages without msg.from (channel_post) to prevent unrelated posts merging.
+    if (
+      DOCUMENT_BATCH_WINDOW_MS > 0 &&
+      (msg as { document?: unknown }).document &&
+      !mediaGroupId &&
+      msg.from?.id
+    ) {
+      const senderId = String(msg.from.id);
+      const docBatchKey = `doc:${chatId}:${resolvedThreadId ?? "main"}:${senderId}`;
+      const existing = documentBatchBuffer.get(docBatchKey);
+      if (existing) {
+        clearTimeout(existing.timer);
+        existing.messages.push({ msg, ctx });
+        scheduleDocumentBatchFlush(existing);
+      } else {
+        const entry: DocumentBatchEntry = {
+          key: docBatchKey,
+          messages: [{ msg, ctx }],
+          timer: setTimeout(() => {}, DOCUMENT_BATCH_WINDOW_MS),
+        };
+        documentBatchBuffer.set(docBatchKey, entry);
+        scheduleDocumentBatchFlush(entry);
       }
       return;
     }
