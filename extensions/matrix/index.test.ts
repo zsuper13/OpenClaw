@@ -24,8 +24,7 @@ function isMissingMatrixPluginSdkDist(error: unknown): boolean {
     "message" in error ? String((error as { message?: unknown }).message ?? "") : "";
   const normalizedMessage = maybeMessage.replaceAll("\\", "/");
   return (
-    maybeCode === "MODULE_NOT_FOUND" &&
-    normalizedMessage.includes("dist/plugin-sdk/matrix.js")
+    maybeCode === "MODULE_NOT_FOUND" && normalizedMessage.includes("dist/plugin-sdk/matrix.js")
   );
 }
 
