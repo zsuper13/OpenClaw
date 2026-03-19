@@ -30,6 +30,14 @@ function writeManifest(dir: string, manifest: Record<string, unknown>) {
   fs.writeFileSync(path.join(dir, "openclaw.plugin.json"), JSON.stringify(manifest), "utf-8");
 }
 
+function canonicalRealpathForAssertion(targetPath: string): string {
+  const resolved =
+    typeof fs.realpathSync.native === "function"
+      ? fs.realpathSync.native(targetPath)
+      : fs.realpathSync(targetPath);
+  return path.resolve(resolved);
+}
+
 function createPluginCandidate(params: {
   idHint: string;
   rootDir: string;
@@ -661,11 +669,15 @@ describe("loadPluginManifestRegistry", () => {
     });
 
     expect(
-      fs.realpathSync(first.plugins.find((plugin) => plugin.id === "matrix")?.rootDir ?? ""),
-    ).toBe(fs.realpathSync(matrixA));
+      canonicalRealpathForAssertion(
+        first.plugins.find((plugin) => plugin.id === "matrix")?.rootDir ?? "",
+      ),
+    ).toBe(canonicalRealpathForAssertion(matrixA));
     expect(
-      fs.realpathSync(second.plugins.find((plugin) => plugin.id === "matrix")?.rootDir ?? ""),
-    ).toBe(fs.realpathSync(matrixB));
+      canonicalRealpathForAssertion(
+        second.plugins.find((plugin) => plugin.id === "matrix")?.rootDir ?? "",
+      ),
+    ).toBe(canonicalRealpathForAssertion(matrixB));
   });
 
   it("does not reuse cached load-path manifests across env home changes", () => {
@@ -718,10 +730,14 @@ describe("loadPluginManifestRegistry", () => {
     });
 
     expect(
-      fs.realpathSync(first.plugins.find((plugin) => plugin.id === "demo")?.rootDir ?? ""),
-    ).toBe(fs.realpathSync(demoA));
+      canonicalRealpathForAssertion(
+        first.plugins.find((plugin) => plugin.id === "demo")?.rootDir ?? "",
+      ),
+    ).toBe(canonicalRealpathForAssertion(demoA));
     expect(
-      fs.realpathSync(second.plugins.find((plugin) => plugin.id === "demo")?.rootDir ?? ""),
-    ).toBe(fs.realpathSync(demoB));
+      canonicalRealpathForAssertion(
+        second.plugins.find((plugin) => plugin.id === "demo")?.rootDir ?? "",
+      ),
+    ).toBe(canonicalRealpathForAssertion(demoB));
   });
 });

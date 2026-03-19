@@ -23,6 +23,14 @@ function normalizePathForAssertion(value: string | undefined): string | undefine
   return value.replace(/\\/g, "/");
 }
 
+function canonicalPathForAssertion(value: string): string {
+  const resolved =
+    typeof fs.realpathSync.native === "function"
+      ? fs.realpathSync.native(value)
+      : fs.realpathSync(value);
+  return normalizePathForAssertion(path.resolve(resolved)) ?? path.resolve(resolved);
+}
+
 function hasDiagnosticSourceSuffix(
   diagnostics: Array<{ source?: string }>,
   suffix: string,
@@ -299,8 +307,8 @@ describe("discoverOpenClawPlugins", () => {
     expect(bundle?.format).toBe("bundle");
     expect(bundle?.bundleFormat).toBe("codex");
     expect(bundle?.source).toBe(bundleDir);
-    expect(normalizePathForAssertion(bundle?.rootDir)).toBe(
-      normalizePathForAssertion(fs.realpathSync(bundleDir)),
+    expect(canonicalPathForAssertion(bundle?.rootDir ?? "")).toBe(
+      canonicalPathForAssertion(bundleDir),
     );
   });
 

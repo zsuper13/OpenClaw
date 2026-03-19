@@ -377,12 +377,11 @@ function addCandidate(params: {
   if (params.seen.has(resolved)) {
     return;
   }
-  const resolvedRootForChecks = safeRealpathSync(params.rootDir) ?? path.resolve(params.rootDir);
-  const resolvedRoot = path.resolve(params.rootDir);
+  const resolvedRoot = safeRealpathSync(params.rootDir) ?? path.resolve(params.rootDir);
   if (
     isUnsafePluginCandidate({
       source: resolved,
-      rootDir: resolvedRootForChecks,
+      rootDir: resolvedRoot,
       origin: params.origin,
       diagnostics: params.diagnostics,
       ownershipUid: params.ownershipUid,
