@@ -56,7 +56,7 @@ describe("loadEnabledBundleMcpConfig", () => {
         throw new Error("expected bundled MCP args to include the server path");
       }
       expect(await fs.realpath(loadedServerPath)).toBe(resolvedServerPath);
-      expect(loadedServer.cwd).toBe(resolvedPluginRoot);
+      expect(await fs.realpath(String(loadedServer.cwd))).toBe(resolvedPluginRoot);
     } finally {
       env.restore();
     }
@@ -146,6 +146,11 @@ describe("loadEnabledBundleMcpConfig", () => {
 
       const pluginRoot = path.join(homeDir, ".openclaw", "extensions", "inline-claude");
       await fs.mkdir(path.join(pluginRoot, ".claude-plugin"), { recursive: true });
+      await fs.mkdir(path.join(pluginRoot, "bin"), { recursive: true });
+      await fs.mkdir(path.join(pluginRoot, "servers"), { recursive: true });
+      await fs.writeFile(path.join(pluginRoot, "bin", "server.sh"), "#!/bin/sh\n", "utf-8");
+      await fs.writeFile(path.join(pluginRoot, "servers", "probe.mjs"), "export {};\n", "utf-8");
+      await fs.writeFile(path.join(pluginRoot, "local-probe.mjs"), "export {};\n", "utf-8");
       await fs.writeFile(
         path.join(pluginRoot, ".claude-plugin", "plugin.json"),
         `${JSON.stringify(
@@ -179,19 +184,27 @@ describe("loadEnabledBundleMcpConfig", () => {
         },
       });
       const resolvedPluginRoot = await fs.realpath(pluginRoot);
+      const inlineProbe = loaded.config.mcpServers.inlineProbe;
+      const inlineProbeArgs = getServerArgs(inlineProbe);
+      const inlineProbeEnv =
+        isRecord(inlineProbe) && isRecord(inlineProbe.env) ? inlineProbe.env : {};
 
       expect(loaded.diagnostics).toEqual([]);
-      expect(loaded.config.mcpServers.inlineProbe).toEqual({
-        command: path.join(resolvedPluginRoot, "bin", "server.sh"),
-        args: [
-          path.join(resolvedPluginRoot, "servers", "probe.mjs"),
-          path.join(resolvedPluginRoot, "local-probe.mjs"),
-        ],
-        cwd: resolvedPluginRoot,
-        env: {
-          PLUGIN_ROOT: resolvedPluginRoot,
-        },
-      });
+      expect(isRecord(inlineProbe) ? inlineProbe.command : undefined).toBeDefined();
+      expect(inlineProbeArgs).toHaveLength(2);
+      expect(await fs.realpath(String(isRecord(inlineProbe) ? inlineProbe.command : ""))).toBe(
+        await fs.realpath(path.join(pluginRoot, "bin", "server.sh")),
+      );
+      expect(
+        await Promise.all((inlineProbeArgs ?? []).map((entry) => fs.realpath(String(entry)))),
+      ).toEqual([
+        await fs.realpath(path.join(pluginRoot, "servers", "probe.mjs")),
+        await fs.realpath(path.join(pluginRoot, "local-probe.mjs")),
+      ]);
+      expect(await fs.realpath(String(isRecord(inlineProbe) ? inlineProbe.cwd : ""))).toBe(
+        resolvedPluginRoot,
+      );
+      expect(await fs.realpath(String(inlineProbeEnv.PLUGIN_ROOT))).toBe(resolvedPluginRoot);
     } finally {
       env.restore();
     }

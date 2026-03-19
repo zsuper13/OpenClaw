@@ -128,6 +128,10 @@ describe("resolveMessageChannelSelection", () => {
   beforeEach(() => {
     mocks.listChannelPlugins.mockReset();
     mocks.listChannelPlugins.mockReturnValue([]);
+    mocks.resolveOutboundChannelPlugin.mockReset();
+    mocks.resolveOutboundChannelPlugin.mockImplementation(({ channel }: { channel: string }) => ({
+      id: channel,
+    }));
   });
 
   it("keeps explicit known channels and marks source explicit", async () => {
@@ -143,9 +147,17 @@ describe("resolveMessageChannelSelection", () => {
     });
   });
 
-  it("does not probe configured channels when an explicit channel is available", async () => {
+  it("does not probe other plugin configuration when an explicit channel is already available", async () => {
     const isConfigured = vi.fn(async () => true);
-    mocks.listChannelPlugins.mockReturnValue([makePlugin({ id: "slack", isConfigured })]);
+    mocks.resolveOutboundChannelPlugin.mockImplementation(({ channel }: { channel: string }) =>
+      channel === "slack" ? { id: "slack" } : undefined,
+    );
+    mocks.listChannelPlugins.mockReturnValue([
+      makePlugin({
+        id: "telegram",
+        isConfigured,
+      }),
+    ]);
 
     const selection = await resolveMessageChannelSelection({
       cfg: {} as never,
