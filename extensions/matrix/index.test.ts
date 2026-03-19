@@ -1,6 +1,6 @@
 import path from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { createPluginSdkScopedJiti } from "../../test/helpers/extensions/plugin-sdk-jiti.js";
+import { createMatrixRuntimeApiJiti } from "../../test/helpers/extensions/plugin-sdk-jiti.js";
 
 const setMatrixRuntimeMock = vi.hoisted(() => vi.fn());
 const registerChannelMock = vi.hoisted(() => vi.fn());
@@ -17,7 +17,7 @@ describe("matrix plugin registration", () => {
   });
 
   it("loads the matrix runtime api through Jiti", () => {
-    const jiti = createPluginSdkScopedJiti(import.meta.url);
+    const jiti = createMatrixRuntimeApiJiti(import.meta.url);
     const runtimeApiPath = path.join(process.cwd(), "extensions", "matrix", "runtime-api.ts");
 
     expect(jiti(runtimeApiPath)).toMatchObject({
