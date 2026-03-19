@@ -10,6 +10,9 @@ export function isPathInside(basePath: string, candidatePath: string): boolean {
 
 function safeRealpathSync(filePath: string): string | null {
   try {
+    if (typeof fs.realpathSync.native === "function") {
+      return fs.realpathSync.native(filePath);
+    }
     return fs.realpathSync(filePath);
   } catch {
     return null;
