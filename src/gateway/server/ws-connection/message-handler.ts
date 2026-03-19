@@ -539,8 +539,14 @@ export function attachGatewayWsMessageHandler(params: {
           // device-less clients must not keep self-declared scopes unless the
           // operator explicitly chose a local break-glass Control UI mode.
           // When allowing device-less token auth, grant operator.read so read RPCs work.
+          // Restrict read-scope fallback to token/password auth only; trusted-proxy
+          // sessions must not gain read scope without a bound device identity.
+          const grantReadForTokenAuth =
+            decision.kind === "allow" &&
+            sharedAuthOk &&
+            (authMethod === "token" || authMethod === "password");
           if (!device && (!isControlUi || decision.kind !== "allow" || trustedProxyAuthOk)) {
-            clearUnboundScopes(decision.kind === "allow" && sharedAuthOk);
+            clearUnboundScopes(grantReadForTokenAuth);
           }
           if (decision.kind === "allow") {
             return true;
