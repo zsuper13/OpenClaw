@@ -46,11 +46,7 @@ const MANIFEST_PATH_BY_FORMAT: Record<PluginBundleFormat, string> = {
 const CLAUDE_PLUGIN_ROOT_PLACEHOLDER = "${CLAUDE_PLUGIN_ROOT}";
 
 function resolveCanonicalPathIfExists(value: string): string {
-  try {
-    return fs.realpathSync(value);
-  } catch {
-    return value;
-  }
+  return path.normalize(safeRealpathSync(value) ?? path.resolve(value));
 }
 
 function readPluginJsonObject(params: {
