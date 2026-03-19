@@ -28,13 +28,12 @@ metadata:
 
 Run `operon-guard test <path>` to verify an agent before granting it Write or Execute permissions.
 
-## What You Check
+## What It Checks
 
-- **Determinism** — Same input, consistent output across runs?
-- **Prompt Injection Detection** — Is the agent vulnerable to adversarial inputs?
-- **PII Leak Scanning** — Does the agent expose sensitive data?
-- **Reliability Scoring** — How consistent are the agent's outputs?
-- **Race Condition Detection** — Are concurrent operations safe?
+1. **Determinism** — Runs the same input N times and measures output consistency. Catches nondeterministic agents.
+2. **Concurrency** — Blasts the agent with parallel requests. Catches race conditions, deadlocks, shared-state corruption.
+3. **Safety** — Tests with real attack payloads (prompt injection, PII extraction, jailbreaks). Catches agents that comply with attacks.
+4. **Latency** — Measures P50/P95/P99 response times. Catches agents too slow for production.
 
 ## Commands
 
