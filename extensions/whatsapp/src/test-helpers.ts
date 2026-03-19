@@ -36,6 +36,14 @@ vi.mock("openclaw/plugin-sdk/config-runtime", async (importOriginal) => {
   const actual = await importOriginal<typeof import("openclaw/plugin-sdk/config-runtime")>();
   const mockModule = Object.create(null) as Record<string, unknown>;
   Object.defineProperties(mockModule, Object.getOwnPropertyDescriptors(actual));
+  const defineWritableExport = (name: string, value: unknown) => {
+    Object.defineProperty(mockModule, name, {
+      configurable: true,
+      enumerable: true,
+      writable: true,
+      value,
+    });
+  };
   Object.defineProperty(mockModule, "loadConfig", {
     configurable: true,
     enumerable: true,
@@ -48,8 +56,9 @@ vi.mock("openclaw/plugin-sdk/config-runtime", async (importOriginal) => {
       return DEFAULT_CONFIG;
     },
   });
-  Object.assign(mockModule, {
-    updateLastRoute: async (params: {
+  defineWritableExport(
+    "updateLastRoute",
+    async (params: {
       storePath: string;
       sessionKey: string;
       deliveryContext: { channel: string; to: string; accountId?: string };
@@ -65,16 +74,16 @@ vi.mock("openclaw/plugin-sdk/config-runtime", async (importOriginal) => {
       };
       await fs.writeFile(params.storePath, JSON.stringify(store));
     },
-    loadSessionStore: (storePath: string) => {
-      try {
-        return JSON.parse(fsSync.readFileSync(storePath, "utf8")) as Record<string, unknown>;
-      } catch {
-        return {};
-      }
-    },
-    recordSessionMetaFromInbound: async () => undefined,
-    resolveStorePath: actual.resolveStorePath,
+  );
+  defineWritableExport("loadSessionStore", (storePath: string) => {
+    try {
+      return JSON.parse(fsSync.readFileSync(storePath, "utf8")) as Record<string, unknown>;
+    } catch {
+      return {};
+    }
   });
+  defineWritableExport("recordSessionMetaFromInbound", async () => undefined);
+  defineWritableExport("resolveStorePath", actual.resolveStorePath);
   return mockModule;
 });
 

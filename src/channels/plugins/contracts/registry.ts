@@ -8,6 +8,8 @@ import { createTelegramThreadBindingManager } from "../../../../extensions/teleg
 import type { OpenClawConfig } from "../../../config/config.js";
 import {
   getSessionBindingService,
+  registerSessionBindingAdapter,
+  unregisterSessionBindingAdapter,
   type SessionBindingCapabilities,
   type SessionBindingRecord,
 } from "../../../infra/outbound/session-binding-service.js";
@@ -126,7 +128,7 @@ type DirectoryContractEntry = {
 type SessionBindingContractEntry = {
   id: string;
   expectedCapabilities: SessionBindingCapabilities;
-  getCapabilities: () => SessionBindingCapabilities;
+  getCapabilities: () => SessionBindingCapabilities | Promise<SessionBindingCapabilities>;
   bindAndResolve: () => Promise<SessionBindingRecord>;
   unbindAndVerify: (binding: SessionBindingRecord) => Promise<void>;
   cleanup: () => Promise<void> | void;
@@ -136,6 +138,7 @@ function expectResolvedSessionBinding(params: {
   channel: string;
   accountId: string;
   conversationId: string;
+  parentConversationId?: string;
   targetSessionKey: string;
 }) {
   expect(
@@ -143,6 +146,7 @@ function expectResolvedSessionBinding(params: {
       channel: params.channel,
       accountId: params.accountId,
       conversationId: params.conversationId,
+      parentConversationId: params.parentConversationId,
     }),
   )?.toMatchObject({
     targetSessionKey: params.targetSessionKey,
@@ -163,12 +167,14 @@ function expectClearedSessionBinding(params: {
   channel: string;
   accountId: string;
   conversationId: string;
+  parentConversationId?: string;
 }) {
   expect(
     getSessionBindingService().resolveByConversation({
       channel: params.channel,
       accountId: params.accountId,
       conversationId: params.conversationId,
+      parentConversationId: params.parentConversationId,
     }),
   ).toBeNull();
 }
@@ -589,6 +595,102 @@ const baseSessionBindingCfg = {
   session: { mainKey: "main", scope: "per-sender" },
 } satisfies OpenClawConfig;
 
+const matrixSessionBindingConversationId = "$contract-thread";
+const matrixSessionBindingBindingsById = new Map<string, SessionBindingRecord>();
+const matrixSessionBindingConversationToId = new Map<string, string>();
+
+function resolveMatrixSessionBindingConversationKey(params: {
+  accountId: string;
+  conversationId: string;
+  parentConversationId?: string;
+}): string {
+  return `${params.accountId}:${params.parentConversationId?.trim() || "-"}:${params.conversationId.trim()}`;
+}
+
+function registerMatrixSessionBindingAdapterForContracts() {
+  resetMatrixSessionBindingAdapterForContracts();
+  registerSessionBindingAdapter({
+    channel: "matrix",
+    accountId: "default",
+    capabilities: {
+      placements: ["current", "child"],
+      bindSupported: true,
+      unbindSupported: true,
+    },
+    bind: async (input) => {
+      const bindingId = `matrix:default:${Date.now()}:${Math.random().toString(36).slice(2, 10)}`;
+      const record: SessionBindingRecord = {
+        bindingId,
+        targetSessionKey: input.targetSessionKey,
+        targetKind: input.targetKind,
+        conversation: {
+          ...input.conversation,
+          channel: "matrix",
+          accountId: "default",
+        },
+        status: "active",
+        boundAt: Date.now(),
+        metadata: input.metadata,
+      };
+      const key = resolveMatrixSessionBindingConversationKey({
+        accountId: record.conversation.accountId,
+        conversationId: record.conversation.conversationId,
+        parentConversationId: record.conversation.parentConversationId,
+      });
+      const previousId = matrixSessionBindingConversationToId.get(key);
+      if (previousId) {
+        matrixSessionBindingBindingsById.delete(previousId);
+      }
+      matrixSessionBindingConversationToId.set(key, bindingId);
+      matrixSessionBindingBindingsById.set(bindingId, record);
+      return record;
+    },
+    listBySession: (targetSessionKey) =>
+      [...matrixSessionBindingBindingsById.values()].filter(
+        (record) => record.targetSessionKey === targetSessionKey,
+      ),
+    resolveByConversation: (ref) => {
+      const key = resolveMatrixSessionBindingConversationKey({
+        accountId: ref.accountId,
+        conversationId: ref.conversationId,
+        parentConversationId: ref.parentConversationId,
+      });
+      const bindingId = matrixSessionBindingConversationToId.get(key);
+      if (!bindingId) {
+        return null;
+      }
+      return matrixSessionBindingBindingsById.get(bindingId) ?? null;
+    },
+    touch: () => {},
+    unbind: async (input) => {
+      const removed: SessionBindingRecord[] = [];
+      for (const [bindingId, record] of matrixSessionBindingBindingsById) {
+        if (input.bindingId && bindingId !== input.bindingId) {
+          continue;
+        }
+        if (input.targetSessionKey && record.targetSessionKey !== input.targetSessionKey) {
+          continue;
+        }
+        matrixSessionBindingBindingsById.delete(bindingId);
+        const key = resolveMatrixSessionBindingConversationKey({
+          accountId: record.conversation.accountId,
+          conversationId: record.conversation.conversationId,
+          parentConversationId: record.conversation.parentConversationId,
+        });
+        matrixSessionBindingConversationToId.delete(key);
+        removed.push(record);
+      }
+      return removed;
+    },
+  });
+}
+
+export function resetMatrixSessionBindingAdapterForContracts() {
+  unregisterSessionBindingAdapter({ channel: "matrix", accountId: "default" });
+  matrixSessionBindingBindingsById.clear();
+  matrixSessionBindingConversationToId.clear();
+}
+
 export const sessionBindingContractRegistry: SessionBindingContractEntry[] = [
   {
     id: "discord",
@@ -705,6 +807,58 @@ export const sessionBindingContractRegistry: SessionBindingContractEntry[] = [
         channel: "feishu",
         accountId: "default",
         conversationId: "oc_group_chat:topic:om_topic_root",
+      });
+    },
+  },
+  {
+    id: "matrix",
+    expectedCapabilities: {
+      adapterAvailable: true,
+      bindSupported: true,
+      unbindSupported: true,
+      placements: ["current", "child"],
+    },
+    getCapabilities: () => {
+      registerMatrixSessionBindingAdapterForContracts();
+      return getSessionBindingService().getCapabilities({
+        channel: "matrix",
+        accountId: "default",
+      });
+    },
+    bindAndResolve: async () => {
+      registerMatrixSessionBindingAdapterForContracts();
+      const service = getSessionBindingService();
+      const binding = await service.bind({
+        targetSessionKey: "agent:main:matrix:child-1",
+        targetKind: "subagent",
+        conversation: {
+          channel: "matrix",
+          accountId: "default",
+          conversationId: matrixSessionBindingConversationId,
+          parentConversationId: "!room:contract",
+        },
+        placement: "current",
+        metadata: {
+          label: "codex-matrix",
+        },
+      });
+      expectResolvedSessionBinding({
+        channel: "matrix",
+        accountId: "default",
+        conversationId: matrixSessionBindingConversationId,
+        parentConversationId: "!room:contract",
+        targetSessionKey: "agent:main:matrix:child-1",
+      });
+      return binding;
+    },
+    unbindAndVerify: unbindAndExpectClearedSessionBinding,
+    cleanup: async () => {
+      resetMatrixSessionBindingAdapterForContracts();
+      expectClearedSessionBinding({
+        channel: "matrix",
+        accountId: "default",
+        conversationId: matrixSessionBindingConversationId,
+        parentConversationId: "!room:contract",
       });
     },
   },
