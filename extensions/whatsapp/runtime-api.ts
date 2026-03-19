@@ -6,6 +6,7 @@ export * from "./src/auto-reply.js";
 export { monitorWebChannel } from "./src/auto-reply/monitor.js";
 export * from "./src/inbound.js";
 export * from "./src/login.js";
+export * from "./src/login-qr.js";
 export * from "./src/media.js";
 export * from "./src/send.js";
 export * from "./src/session.js";
