@@ -4,7 +4,10 @@ import { __testing as feishuThreadBindingTesting } from "../../../../extensions/
 import { resetMatrixThreadBindingsForTests } from "../../../../extensions/matrix/api.js";
 import { __testing as telegramThreadBindingTesting } from "../../../../extensions/telegram/src/thread-bindings.js";
 import { __testing as sessionBindingTesting } from "../../../infra/outbound/session-binding-service.js";
-import { sessionBindingContractRegistry } from "./registry.js";
+import {
+  resetMatrixSessionBindingContractStateForTests,
+  sessionBindingContractRegistry,
+} from "./registry.js";
 import { installSessionBindingContractSuite } from "./suites.js";
 
 vi.mock("../../../../extensions/matrix/src/matrix/send.js", async () => {
@@ -26,7 +29,7 @@ beforeEach(() => {
   sessionBindingTesting.resetSessionBindingAdaptersForTests();
   discordThreadBindingTesting.resetThreadBindingsForTests();
   feishuThreadBindingTesting.resetFeishuThreadBindingsForTests();
-  resetMatrixThreadBindingsForTests();
+  resetMatrixSessionBindingContractStateForTests();
   telegramThreadBindingTesting.resetTelegramThreadBindingsForTests();
 });
 

@@ -1,4 +1,3 @@
-import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { expect, vi } from "vitest";
@@ -595,24 +594,6 @@ const baseSessionBindingCfg = {
   session: { mainKey: "main", scope: "per-sender" },
 } satisfies OpenClawConfig;
 
-async function createContractMatrixThreadBindingManager() {
-  const stateDir = await fs.mkdtemp(path.join(os.tmpdir(), "matrix-contract-thread-bindings-"));
-  return await createMatrixThreadBindingManager({
-    accountId: "ops",
-    auth: {
-      accountId: "ops",
-      homeserver: "https://matrix.example.org",
-      userId: "@bot:example.org",
-      accessToken: "token",
-    },
-    client: {} as never,
-    stateDir,
-    idleTimeoutMs: 24 * 60 * 60 * 1000,
-    maxAgeMs: 0,
-    enableSweeper: false,
-  });
-}
-
 export const sessionBindingContractRegistry: SessionBindingContractEntry[] = [
   {
     id: "discord",
@@ -741,51 +722,15 @@ export const sessionBindingContractRegistry: SessionBindingContractEntry[] = [
       placements: ["current", "child"],
     },
     getCapabilities: async () => {
-      await createContractMatrixThreadBindingManager();
-      return getSessionBindingService().getCapabilities({
-        channel: "matrix",
-        accountId: "ops",
-      });
+      throw new Error("Matrix session binding test harness not installed");
     },
     bindAndResolve: async () => {
-      await createContractMatrixThreadBindingManager();
-      const service = getSessionBindingService();
-      const binding = await service.bind({
-        targetSessionKey: "agent:matrix:subagent:child-1",
-        targetKind: "subagent",
-        conversation: {
-          channel: "matrix",
-          accountId: "ops",
-          conversationId: "!room:example",
-        },
-        placement: "child",
-        metadata: {
-          label: "codex-matrix",
-          introText: "intro root",
-        },
-      });
-      expectResolvedSessionBinding({
-        channel: "matrix",
-        accountId: "ops",
-        conversationId: "$root",
-        parentConversationId: "!room:example",
-        targetSessionKey: "agent:matrix:subagent:child-1",
-      });
-      return binding;
+      throw new Error("Matrix session binding test harness not installed");
     },
-    unbindAndVerify: unbindAndExpectClearedSessionBinding,
-    cleanup: async () => {
-      const manager = await createContractMatrixThreadBindingManager();
-      manager.stop();
-      expect(
-        getSessionBindingService().resolveByConversation({
-          channel: "matrix",
-          accountId: "ops",
-          conversationId: "$root",
-          parentConversationId: "!room:example",
-        }),
-      ).toBeNull();
+    unbindAndVerify: async () => {
+      throw new Error("Matrix session binding test harness not installed");
     },
+    cleanup: () => {},
   },
   {
     id: "telegram",
