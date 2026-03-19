@@ -159,9 +159,7 @@ function absolutizeBundleMcpServer(params: {
   const workingDirectory = next.workingDirectory;
   if (typeof workingDirectory === "string") {
     const expanded = expandBundleRootPlaceholders(workingDirectory, params.rootDir);
-    const resolved = path.isAbsolute(expanded)
-      ? expanded
-      : path.resolve(params.baseDir, expanded);
+    const resolved = path.isAbsolute(expanded) ? expanded : path.resolve(params.baseDir, expanded);
     next.workingDirectory = path.normalize(resolved);
   }
 

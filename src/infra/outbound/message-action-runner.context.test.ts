@@ -6,8 +6,8 @@ import { setTelegramRuntime } from "../../../extensions/telegram/src/runtime.js"
 import { whatsappPlugin } from "../../../extensions/whatsapp/src/channel.js";
 import { setWhatsAppRuntime } from "../../../extensions/whatsapp/src/runtime.js";
 import type { OpenClawConfig } from "../../config/config.js";
-import type { PluginRuntime } from "../../plugins/runtime/types.js";
 import { setActivePluginRegistry } from "../../plugins/runtime.js";
+import type { PluginRuntime } from "../../plugins/runtime/types.js";
 import { createTestRegistry } from "../../test-utils/channel-plugins.js";
 import { createIMessageTestPlugin } from "../../test-utils/imessage-test-plugin.js";
 import { runMessageAction } from "./message-action-runner.js";

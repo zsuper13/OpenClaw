@@ -22,10 +22,7 @@ function isMissingMatrixPluginSdkDist(error: unknown): boolean {
   const maybeCode = "code" in error ? (error as { code?: unknown }).code : undefined;
   const maybeMessage =
     "message" in error ? String((error as { message?: unknown }).message ?? "") : "";
-  return (
-    maybeCode === "MODULE_NOT_FOUND" &&
-    maybeMessage.includes("dist/plugin-sdk/matrix.js")
-  );
+  return maybeCode === "MODULE_NOT_FOUND" && maybeMessage.includes("dist/plugin-sdk/matrix.js");
 }
 
 function loadRuntimeApiViaJiti(runtimeApiPath: string) {
