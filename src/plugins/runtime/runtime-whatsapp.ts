@@ -71,7 +71,8 @@ let whatsappActionsPromise: Promise<
 > | null = null;
 
 function loadWebLoginQr() {
-  webLoginQrPromise ??= import("openclaw/plugin-sdk/whatsapp-login-qr");
+  // Keep the QR flow behind a dedicated extension runtime boundary.
+  webLoginQrPromise ??= import("../../../extensions/whatsapp/login-qr-api.js");
   return webLoginQrPromise;
 }
 
