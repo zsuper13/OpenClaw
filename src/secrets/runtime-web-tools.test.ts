@@ -6,7 +6,7 @@ import * as secretResolve from "./resolve.js";
 import { createResolverContext } from "./runtime-shared.js";
 import { resolveRuntimeWebTools } from "./runtime-web-tools.js";
 
-type ProviderUnderTest = "brave" | "gemini" | "grok" | "kimi" | "perplexity";
+type ProviderUnderTest = "aimlapi" | "brave" | "gemini" | "grok" | "kimi" | "perplexity";
 
 const { resolvePluginWebSearchProvidersMock } = vi.hoisted(() => ({
   resolvePluginWebSearchProvidersMock: vi.fn(() => buildTestWebSearchProviders()),
@@ -211,6 +211,11 @@ describe("runtime web tools resolution", () => {
 
   it.each([
     {
+      provider: "aimlapi" as const,
+      envRefId: "AIMLAPI_PROVIDER_REF",
+      resolvedKey: "aimlapi-provider-key",
+    },
+    {
       provider: "brave" as const,
       envRefId: "BRAVE_PROVIDER_REF",
       resolvedKey: "brave-provider-key",
@@ -271,6 +276,12 @@ describe("runtime web tools resolution", () => {
         },
         plugins: {
           entries: {
+            aimlapi: {
+              enabled: true,
+              config: {
+                webSearch: { apiKey: { source: "env", provider: "default", id: "AIMLAPI_REF" } },
+              },
+            },
             brave: {
               enabled: true,
               config: {
@@ -306,6 +317,7 @@ describe("runtime web tools resolution", () => {
       }),
       env: {
         BRAVE_REF: "brave-precedence-key",
+        AIMLAPI_REF: "aimlapi-precedence-key",
         GEMINI_REF: "gemini-precedence-key",
         GROK_REF: "grok-precedence-key",
         KIMI_REF: "kimi-precedence-key",
@@ -318,6 +330,7 @@ describe("runtime web tools resolution", () => {
     expect(readProviderKey(resolvedConfig, "brave")).toBe("brave-precedence-key");
     expect(context.warnings).toEqual(
       expect.arrayContaining([
+        expect.objectContaining({ path: "plugins.entries.aimlapi.config.webSearch.apiKey" }),
         expect.objectContaining({ path: "plugins.entries.google.config.webSearch.apiKey" }),
         expect.objectContaining({ path: "plugins.entries.xai.config.webSearch.apiKey" }),
         expect.objectContaining({ path: "plugins.entries.moonshot.config.webSearch.apiKey" }),

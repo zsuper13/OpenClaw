@@ -11,6 +11,7 @@ const GENERIC_WEB_SEARCH_KEYS = new Set([
 ]);
 
 const LEGACY_PROVIDER_MAP = {
+  aimlapi: "aimlapi",
   brave: "brave",
   firecrawl: "firecrawl",
   gemini: "google",
@@ -113,6 +114,11 @@ export function normalizeLegacyWebSearchConfig<T>(raw: T): T {
     }
   }
   web.search = nextSearch;
+
+  const aimlapiConfig = copyLegacyProviderConfig(search, "aimlapi");
+  if (aimlapiConfig && Object.keys(aimlapiConfig).length > 0) {
+    setPluginWebSearchConfig(nextRoot, LEGACY_PROVIDER_MAP.aimlapi, aimlapiConfig);
+  }
 
   const braveConfig = copyLegacyProviderConfig(search, "brave") ?? {};
   if ("apiKey" in search) {

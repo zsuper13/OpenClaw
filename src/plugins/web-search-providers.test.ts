@@ -90,6 +90,7 @@ describe("resolvePluginWebSearchProviders", () => {
 
     expect(providers.map((provider) => `${provider.pluginId}:${provider.id}`)).toEqual([
       "brave:brave",
+      "aimlapi:aimlapi",
       "google:gemini",
       "xai:grok",
       "moonshot:kimi",
@@ -97,6 +98,7 @@ describe("resolvePluginWebSearchProviders", () => {
       "firecrawl:firecrawl",
     ]);
     expect(providers.map((provider) => provider.credentialPath)).toEqual([
+      "plugins.entries.aimlapi.config.webSearch.apiKey",
       "plugins.entries.brave.config.webSearch.apiKey",
       "plugins.entries.google.config.webSearch.apiKey",
       "plugins.entries.xai.config.webSearch.apiKey",
@@ -124,6 +126,7 @@ describe("resolvePluginWebSearchProviders", () => {
 
     expect(providers.map((provider) => provider.pluginId)).toEqual([
       "brave",
+      "aimlapi",
       "google",
       "xai",
       "moonshot",
