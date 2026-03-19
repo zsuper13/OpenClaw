@@ -1,10 +1,6 @@
 import path from "node:path";
-import { createJiti } from "jiti";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  buildPluginLoaderJitiOptions,
-  resolvePluginSdkScopedAliasMap,
-} from "../../src/plugins/sdk-alias.ts";
+import { createPluginSdkScopedJiti } from "../../test/helpers/extensions/plugin-sdk-jiti.js";
 
 const setMatrixRuntimeMock = vi.hoisted(() => vi.fn());
 const registerChannelMock = vi.hoisted(() => vi.fn());
@@ -21,13 +17,8 @@ describe("matrix plugin registration", () => {
   });
 
   it("loads the matrix runtime api through Jiti", () => {
+    const jiti = createPluginSdkScopedJiti(import.meta.url);
     const runtimeApiPath = path.join(process.cwd(), "extensions", "matrix", "runtime-api.ts");
-    const jiti = createJiti(import.meta.url, {
-      ...buildPluginLoaderJitiOptions(
-        resolvePluginSdkScopedAliasMap({ modulePath: runtimeApiPath }),
-      ),
-      tryNative: false,
-    });
 
     expect(jiti(runtimeApiPath)).toMatchObject({
       requiresExplicitMatrixDefaultAccount: expect.any(Function),
