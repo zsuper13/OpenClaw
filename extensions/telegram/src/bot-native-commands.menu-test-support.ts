@@ -92,13 +92,17 @@ export function createNativeCommandTestParams(
     loadConfig: vi.fn(() => ({})),
     resolveStorePath: vi.fn((storePath?: string) => storePath ?? "/tmp/sessions.json"),
     readChannelAllowFromStore: vi.fn(async () => []),
-    upsertChannelPairingRequest: vi.fn() as TelegramBotDeps["upsertChannelPairingRequest"],
+    upsertChannelPairingRequest: vi.fn(async () => ({ code: "PAIRCODE", created: true })),
     enqueueSystemEvent: vi.fn(),
+    buildModelsProviderData: vi.fn(async () => ({
+      byProvider: new Map<string, Set<string>>(),
+      providers: [],
+      resolvedDefault: { provider: "openai", model: "gpt-5.4-mini" },
+    })),
     dispatchReplyWithBufferedBlockDispatcher: vi.fn(async () => ({
       queuedFinal: false,
       counts: { tool: 0, block: 0, final: 0 },
     })),
-    buildModelsProviderData: vi.fn() as TelegramBotDeps["buildModelsProviderData"],
     listSkillCommandsForAgents,
     wasSentByBot: vi.fn(() => false) as TelegramBotDeps["wasSentByBot"],
   };
