@@ -16,7 +16,6 @@ const LEGACY_ALLOWLIST = new Set<string>([
   "extensions/slack/src/directory-config.ts",
   "extensions/slack/src/runtime-api.ts",
   "extensions/telegram/src/directory-config.ts",
-  "extensions/telegram/src/bot.media.e2e-harness.ts",
   "extensions/whatsapp/src/directory-config.ts",
   "extensions/xai/src/grok-web-search-provider.ts",
   "extensions/xai/web-search.ts",
@@ -102,7 +101,7 @@ function main() {
     }
 
     console.error("Production extension files must not import the repo src/ tree directly.");
-    for (const offender of actionable.toSorted()) {
+    for (const offender of actionable.toSorted((a, b) => a.localeCompare(b))) {
       console.error(`- ${offender}`);
     }
     console.error(
