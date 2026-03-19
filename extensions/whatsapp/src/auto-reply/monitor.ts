@@ -141,6 +141,12 @@ export async function monitorWebChannel(
   process.once("SIGINT", handleSigint);
 
   let reconnectAttempts = 0;
+  // Reply closures dereference this at send time, so reconnect can swap
+  // sockets without dropping in-flight messages on stale connections.
+  const socketRef: { current: import("@whiskeysockets/baileys").WASocket | null } = {
+    current: null,
+  };
+  let shouldRetryDisconnect = keepAlive;
 
   while (true) {
     if (stopRequested()) {
@@ -200,6 +206,9 @@ export async function monitorWebChannel(
       sendReadReceipts: account.sendReadReceipts,
       debounceMs: inboundDebounceMs,
       shouldDebounce,
+      socketRef,
+      shouldRetryDisconnect: () => shouldRetryDisconnect,
+      disconnectRetryPolicy: reconnectPolicy,
       onMessage: async (msg: WebInboundMsg) => {
         handledMessages += 1;
         lastMessageAt = Date.now();
@@ -245,6 +254,7 @@ export async function monitorWebChannel(
     });
 
     const closeListener = async () => {
+      socketRef.current = null;
       setActiveWebListener(account.accountId, null);
       if (unregisterUnhandled) {
         unregisterUnhandled();
@@ -331,6 +341,7 @@ export async function monitorWebChannel(
     }
 
     if (!keepAlive) {
+      shouldRetryDisconnect = false;
       await closeListener();
       process.removeListener("SIGINT", handleSigint);
       return;
@@ -352,6 +363,7 @@ export async function monitorWebChannel(
     emitStatus();
 
     if (stopRequested() || sigintStop || reason === "aborted") {
+      shouldRetryDisconnect = false;
       await closeListener();
       break;
     }
@@ -395,6 +407,7 @@ export async function monitorWebChannel(
     });
 
     if (loggedOut) {
+      shouldRetryDisconnect = false;
       runtime.error(
         `WhatsApp session logged out. Run \`${formatCliCommand("openclaw channels login --channel web")}\` to relink.`,
       );
@@ -403,6 +416,7 @@ export async function monitorWebChannel(
     }
 
     if (isNonRetryableWebCloseStatus(statusCode)) {
+      shouldRetryDisconnect = false;
       reconnectLogger.warn(
         {
           connectionId,
@@ -422,6 +436,7 @@ export async function monitorWebChannel(
     status.reconnectAttempts = reconnectAttempts;
     emitStatus();
     if (reconnectPolicy.maxAttempts > 0 && reconnectAttempts >= reconnectPolicy.maxAttempts) {
+      shouldRetryDisconnect = false;
       reconnectLogger.warn(
         {
           connectionId,
@@ -452,6 +467,7 @@ export async function monitorWebChannel(
     runtime.error(
       `WhatsApp Web connection closed (status ${statusCode}). Retry ${reconnectAttempts}/${reconnectPolicy.maxAttempts || "∞"} in ${formatDurationPrecise(delay)}… (${errorStr})`,
     );
+    shouldRetryDisconnect = true;
     await closeListener();
     try {
       await sleep(delay, abortSignal);

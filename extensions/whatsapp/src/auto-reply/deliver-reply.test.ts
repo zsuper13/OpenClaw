@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { logVerbose } from "../../../../src/globals.js";
 import { sleep } from "../../../../src/utils.js";
 import { loadWebMedia } from "../media.js";
@@ -33,6 +33,7 @@ function makeMsg(): WebInboundMsg {
     id: "msg-1",
     reply: vi.fn(async () => undefined),
     sendMedia: vi.fn(async () => undefined),
+    shouldRetryDisconnect: () => true,
   } as unknown as WebInboundMsg;
 }
 
@@ -84,6 +85,10 @@ async function expectReplySuppressed(replyResult: { text: string; isReasoning?: 
 }
 
 describe("deliverWebReply", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
   it("suppresses payloads flagged as reasoning", async () => {
     await expectReplySuppressed({ text: "Reasoning:\n_hidden_", isReasoning: true });
   });
@@ -148,6 +153,122 @@ describe("deliverWebReply", () => {
       expect(sleep).toHaveBeenCalledWith(500);
     },
   );
+
+  it("escalates to extended retries for reconnect-gap errors", async () => {
+    const msg = makeMsg();
+    (msg.reply as unknown as { mockRejectedValueOnce: (v: unknown) => void }).mockRejectedValueOnce(
+      new Error("no active socket - reconnection in progress"),
+    );
+    (msg.reply as unknown as { mockRejectedValueOnce: (v: unknown) => void }).mockRejectedValueOnce(
+      new Error("socket closed"),
+    );
+    (msg.reply as unknown as { mockRejectedValueOnce: (v: unknown) => void }).mockRejectedValueOnce(
+      new Error("socket closed"),
+    );
+    (msg.reply as unknown as { mockRejectedValueOnce: (v: unknown) => void }).mockRejectedValueOnce(
+      new Error("socket closed"),
+    );
+    (msg.reply as unknown as { mockResolvedValueOnce: (v: unknown) => void }).mockResolvedValueOnce(
+      undefined,
+    );
+
+    await deliverWebReply({
+      replyResult: { text: "hi" },
+      msg,
+      maxMediaBytes: 1024 * 1024,
+      textLimit: 200,
+      replyLogger,
+      skipLog: true,
+    });
+
+    expect(msg.reply).toHaveBeenCalledTimes(5);
+    expect(sleep).toHaveBeenNthCalledWith(1, 500);
+    expect(sleep).toHaveBeenNthCalledWith(2, 2000);
+    expect(sleep).toHaveBeenNthCalledWith(3, 3600);
+    expect(sleep).toHaveBeenNthCalledWith(4, 6480);
+  });
+
+  it("caps retries after extended disconnect budget", async () => {
+    const msg = makeMsg();
+    (msg.reply as unknown as { mockRejectedValue: (v: unknown) => void }).mockRejectedValue(
+      new Error("socket disconnected"),
+    );
+
+    await expect(
+      deliverWebReply({
+        replyResult: { text: "hi" },
+        msg,
+        maxMediaBytes: 1024 * 1024,
+        textLimit: 200,
+        replyLogger,
+        skipLog: true,
+      }),
+    ).rejects.toThrow("socket disconnected");
+
+    expect(msg.reply).toHaveBeenCalledTimes(8);
+    expect(sleep).toHaveBeenCalledTimes(7);
+    expect(sleep).toHaveBeenNthCalledWith(1, 500);
+    expect(sleep).toHaveBeenNthCalledWith(2, 2000);
+    expect(sleep).toHaveBeenNthCalledWith(3, 3600);
+    expect(sleep).toHaveBeenNthCalledWith(4, 6480);
+    expect(sleep).toHaveBeenNthCalledWith(5, 11664);
+    expect(sleep).toHaveBeenNthCalledWith(6, 20995);
+    expect(sleep).toHaveBeenNthCalledWith(7, 30000);
+  });
+
+  it("does not retry disconnect errors when reconnect is not expected", async () => {
+    const msg = makeMsg();
+    msg.shouldRetryDisconnect = () => false;
+    (msg.reply as unknown as { mockRejectedValue: (v: unknown) => void }).mockRejectedValue(
+      new Error("no active socket - reconnection in progress"),
+    );
+
+    await expect(
+      deliverWebReply({
+        replyResult: { text: "hi" },
+        msg,
+        maxMediaBytes: 1024 * 1024,
+        textLimit: 200,
+        replyLogger,
+        skipLog: true,
+      }),
+    ).rejects.toThrow("no active socket - reconnection in progress");
+
+    expect(msg.reply).toHaveBeenCalledTimes(1);
+    expect(sleep).not.toHaveBeenCalled();
+  });
+
+  it("extends disconnect retries when reconnect config is slower", async () => {
+    const msg = makeMsg();
+    msg.disconnectRetryPolicy = {
+      initialMs: 5_000,
+      maxMs: 60_000,
+      factor: 2,
+    };
+    (msg.reply as unknown as { mockRejectedValue: (v: unknown) => void }).mockRejectedValue(
+      new Error("socket disconnected"),
+    );
+
+    await expect(
+      deliverWebReply({
+        replyResult: { text: "hi" },
+        msg,
+        maxMediaBytes: 1024 * 1024,
+        textLimit: 200,
+        replyLogger,
+        skipLog: true,
+      }),
+    ).rejects.toThrow("socket disconnected");
+
+    expect(msg.reply).toHaveBeenCalledTimes(7);
+    expect(sleep).toHaveBeenCalledTimes(6);
+    expect(sleep).toHaveBeenNthCalledWith(1, 500);
+    expect(sleep).toHaveBeenNthCalledWith(2, 5000);
+    expect(sleep).toHaveBeenNthCalledWith(3, 10000);
+    expect(sleep).toHaveBeenNthCalledWith(4, 20000);
+    expect(sleep).toHaveBeenNthCalledWith(5, 40000);
+    expect(sleep).toHaveBeenNthCalledWith(6, 60000);
+  });
 
   it("sends image media with caption and then remaining text", async () => {
     const msg = makeMsg();
@@ -224,6 +345,48 @@ describe("deliverWebReply", () => {
       expect.objectContaining({ mediaUrl: "http://example.com/img.jpg" }),
       "failed to send web media reply",
     );
+  });
+
+  it("retries fallback text when reconnect gap happens after media failure", async () => {
+    const msg = makeMsg();
+    mockLoadedImageMedia();
+    mockFirstSendMediaFailure(msg, "boom");
+    mockFirstReplyFailure(msg, "no active socket - reconnection in progress");
+    mockSecondReplySuccess(msg);
+
+    await deliverWebReply({
+      replyResult: { text: "caption", mediaUrl: "http://example.com/img.jpg" },
+      msg,
+      maxMediaBytes: 1024 * 1024,
+      textLimit: 20,
+      replyLogger,
+      skipLog: true,
+    });
+
+    expect(msg.reply).toHaveBeenCalledTimes(2);
+    expect(sleep).toHaveBeenCalledWith(500);
+  });
+
+  it("retries remaining text chunks after media when reconnect gap happens", async () => {
+    const msg = makeMsg();
+    mockLoadedImageMedia();
+    mockFirstReplyFailure(msg, "socket closed");
+    mockSecondReplySuccess(msg);
+
+    await deliverWebReply({
+      replyResult: { text: "aaaaaa", mediaUrl: "http://example.com/img.jpg" },
+      msg,
+      maxMediaBytes: 1024 * 1024,
+      textLimit: 3,
+      replyLogger,
+      skipLog: true,
+    });
+
+    expect(msg.sendMedia).toHaveBeenCalledTimes(1);
+    expect(msg.reply).toHaveBeenCalledTimes(2);
+    expect(msg.reply).toHaveBeenNthCalledWith(1, "aaa");
+    expect(msg.reply).toHaveBeenNthCalledWith(2, "aaa");
+    expect(sleep).toHaveBeenCalledWith(500);
   });
 
   it("sends audio media as ptt voice note", async () => {
