@@ -109,8 +109,8 @@ describe("bundle plugin hooks", () => {
     expect(entries[0]?.hook.baseDir).toBe(
       fs.realpathSync.native(path.join(bundleRoot, "hooks", "bundle-hook")),
     );
-    expect(entries[0]?.hook.filePath).toBe(
-      fs.realpathSync.native(path.join(bundleRoot, "hooks", "bundle-hook", "HOOK.md")),
+    expect(fs.realpathSync(entries[0]?.hook.filePath ?? "")).toBe(
+      fs.realpathSync(path.join(bundleRoot, "hooks", "bundle-hook", "HOOK.md")),
     );
     expect(entries[0]?.metadata?.events).toEqual(["command:new"]);
   });

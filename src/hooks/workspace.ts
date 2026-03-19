@@ -123,12 +123,7 @@ function loadHookFromDir(params: {
       return null;
     }
 
-    let baseDir = params.hookDir;
-    try {
-      baseDir = fs.realpathSync.native(params.hookDir);
-    } catch {
-      // keep the discovered path when realpath is unavailable
-    }
+    const baseDir = path.dirname(safeHookMdPath);
 
     return {
       name,
@@ -406,5 +401,16 @@ function resolveBoundaryFilePath(params: {
   rootPath: string;
   boundaryLabel: string;
 }): string | null {
-  return withOpenedBoundaryFileSync(params, (opened) => opened.path);
+  return withOpenedBoundaryFileSync(params, (opened) => normalizeNativeRealpath(opened.path));
+}
+
+function normalizeNativeRealpath(filePath: string): string {
+  try {
+    if (typeof fs.realpathSync.native === "function") {
+      return fs.realpathSync.native(filePath);
+    }
+    return fs.realpathSync(filePath);
+  } catch {
+    return filePath;
+  }
 }
