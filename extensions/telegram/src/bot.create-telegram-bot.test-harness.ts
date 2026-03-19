@@ -393,6 +393,11 @@ export const telegramBotDepsForTest: TelegramBotDeps = {
   upsertChannelPairingRequest:
     upsertChannelPairingRequest as TelegramBotDeps["upsertChannelPairingRequest"],
   enqueueSystemEvent: enqueueSystemEventSpy as TelegramBotDeps["enqueueSystemEvent"],
+  buildModelsProviderData: vi.fn(async () => ({
+    byProvider: new Map<string, Set<string>>(),
+    providers: [],
+    resolvedDefault: { provider: "openai", model: "gpt-5.4-mini" },
+  })) as TelegramBotDeps["buildModelsProviderData"],
   dispatchReplyWithBufferedBlockDispatcher,
   buildModelsProviderData: buildModelsProviderData as TelegramBotDeps["buildModelsProviderData"],
   listSkillCommandsForAgents:
