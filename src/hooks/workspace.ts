@@ -213,11 +213,7 @@ export function loadHookEntriesFromDir(params: {
   });
   return hooks.map((hook) => {
     let frontmatter: ParsedHookFrontmatter = {};
-    const raw = readBoundaryFileUtf8({
-      absolutePath: hook.filePath,
-      rootPath: hook.baseDir,
-      boundaryLabel: "hook directory",
-    });
+    const raw = readHookFrontmatterRaw(hook);
     if (raw !== null) {
       frontmatter = parseFrontmatter(raw);
     }
@@ -304,11 +300,7 @@ function loadHookEntries(
 
   return Array.from(merged.values()).map((hook) => {
     let frontmatter: ParsedHookFrontmatter = {};
-    const raw = readBoundaryFileUtf8({
-      absolutePath: hook.filePath,
-      rootPath: hook.baseDir,
-      boundaryLabel: "hook directory",
-    });
+    const raw = readHookFrontmatterRaw(hook);
     if (raw !== null) {
       frontmatter = parseFrontmatter(raw);
     }
@@ -319,6 +311,26 @@ function loadHookEntries(
       invocation: resolveHookInvocationPolicy(frontmatter),
     };
   });
+}
+
+function readHookFrontmatterRaw(hook: Hook): string | null {
+  const roots = [path.dirname(hook.filePath), hook.baseDir];
+  const seen = new Set<string>();
+  for (const rootPath of roots) {
+    if (!rootPath || seen.has(rootPath)) {
+      continue;
+    }
+    seen.add(rootPath);
+    const raw = readBoundaryFileUtf8({
+      absolutePath: hook.filePath,
+      rootPath,
+      boundaryLabel: "hook directory",
+    });
+    if (raw !== null) {
+      return raw;
+    }
+  }
+  return null;
 }
 
 export function buildWorkspaceHookSnapshot(

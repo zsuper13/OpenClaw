@@ -44,6 +44,14 @@ const MANIFEST_PATH_BY_FORMAT: Record<PluginBundleFormat, string> = {
 };
 const CLAUDE_PLUGIN_ROOT_PLACEHOLDER = "${CLAUDE_PLUGIN_ROOT}";
 
+function resolveCanonicalPathIfExists(value: string): string {
+  try {
+    return fs.realpathSync(value);
+  } catch {
+    return value;
+  }
+}
+
 function readPluginJsonObject(params: {
   rootDir: string;
   relativePath: string;
@@ -135,23 +143,26 @@ function absolutizeBundleMcpServer(params: {
   const command = next.command;
   if (typeof command === "string") {
     const expanded = expandBundleRootPlaceholders(command, params.rootDir);
-    next.command = isExplicitRelativePath(expanded)
+    const resolved = isExplicitRelativePath(expanded)
       ? path.resolve(params.baseDir, expanded)
       : expanded;
+    next.command = path.isAbsolute(resolved) ? path.normalize(resolved) : resolved;
   }
 
   const cwd = next.cwd;
   if (typeof cwd === "string") {
     const expanded = expandBundleRootPlaceholders(cwd, params.rootDir);
-    next.cwd = path.isAbsolute(expanded) ? expanded : path.resolve(params.baseDir, expanded);
+    const resolved = path.isAbsolute(expanded) ? expanded : path.resolve(params.baseDir, expanded);
+    next.cwd = path.normalize(resolved);
   }
 
   const workingDirectory = next.workingDirectory;
   if (typeof workingDirectory === "string") {
     const expanded = expandBundleRootPlaceholders(workingDirectory, params.rootDir);
-    next.workingDirectory = path.isAbsolute(expanded)
+    const resolved = path.isAbsolute(expanded)
       ? expanded
       : path.resolve(params.baseDir, expanded);
+    next.workingDirectory = path.normalize(resolved);
   }
 
   if (Array.isArray(next.args)) {
@@ -161,9 +172,9 @@ function absolutizeBundleMcpServer(params: {
       }
       const expanded = expandBundleRootPlaceholders(entry, params.rootDir);
       if (!isExplicitRelativePath(expanded)) {
-        return expanded;
+        return path.isAbsolute(expanded) ? path.normalize(expanded) : expanded;
       }
-      return path.resolve(params.baseDir, expanded);
+      return path.normalize(path.resolve(params.baseDir, expanded));
     });
   }
 
@@ -237,9 +248,10 @@ function loadBundleMcpConfig(params: {
   rootDir: string;
   bundleFormat: PluginBundleFormat;
 }): { config: BundleMcpConfig; diagnostics: string[] } {
+  const canonicalRootDir = resolveCanonicalPathIfExists(params.rootDir);
   const manifestRelativePath = MANIFEST_PATH_BY_FORMAT[params.bundleFormat];
   const manifestLoaded = readPluginJsonObject({
-    rootDir: params.rootDir,
+    rootDir: canonicalRootDir,
     relativePath: manifestRelativePath,
     allowMissing: params.bundleFormat === "claude",
   });
@@ -250,14 +262,14 @@ function loadBundleMcpConfig(params: {
   let merged: BundleMcpConfig = { mcpServers: {} };
   const filePaths = resolveBundleMcpConfigPaths({
     raw: manifestLoaded.raw,
-    rootDir: params.rootDir,
+    rootDir: canonicalRootDir,
     bundleFormat: params.bundleFormat,
   });
   for (const relativePath of filePaths) {
     merged = applyMergePatch(
       merged,
       loadBundleFileBackedMcpConfig({
-        rootDir: params.rootDir,
+        rootDir: canonicalRootDir,
         relativePath,
       }),
     ) as BundleMcpConfig;
@@ -267,7 +279,7 @@ function loadBundleMcpConfig(params: {
     merged,
     loadBundleInlineMcpConfig({
       raw: manifestLoaded.raw,
-      baseDir: params.rootDir,
+      baseDir: canonicalRootDir,
     }),
   ) as BundleMcpConfig;
 

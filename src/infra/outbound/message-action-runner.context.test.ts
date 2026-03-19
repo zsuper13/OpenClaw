@@ -1,8 +1,12 @@
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { slackPlugin } from "../../../extensions/slack/src/channel.js";
+import { setSlackRuntime } from "../../../extensions/slack/src/runtime.js";
 import { telegramPlugin } from "../../../extensions/telegram/src/channel.js";
+import { setTelegramRuntime } from "../../../extensions/telegram/src/runtime.js";
 import { whatsappPlugin } from "../../../extensions/whatsapp/src/channel.js";
+import { setWhatsAppRuntime } from "../../../extensions/whatsapp/src/runtime.js";
 import type { OpenClawConfig } from "../../config/config.js";
+import type { PluginRuntime } from "../../plugins/runtime/types.js";
 import { setActivePluginRegistry } from "../../plugins/runtime.js";
 import { createTestRegistry } from "../../test-utils/channel-plugins.js";
 import { createIMessageTestPlugin } from "../../test-utils/imessage-test-plugin.js";
@@ -55,13 +59,18 @@ const runDrySend = (params: {
     action: "send",
   });
 
-let createPluginRuntime: typeof import("../../plugins/runtime/index.js").createPluginRuntime;
-let setSlackRuntime: typeof import("../../../extensions/slack/src/runtime.js").setSlackRuntime;
-let setTelegramRuntime: typeof import("../../../extensions/telegram/src/runtime.js").setTelegramRuntime;
-let setWhatsAppRuntime: typeof import("../../../extensions/whatsapp/src/runtime.js").setWhatsAppRuntime;
+function createMinimalPluginRuntime(): PluginRuntime {
+  return {
+    channel: {
+      slack: {},
+      telegram: {},
+      whatsapp: {},
+    },
+  } as unknown as PluginRuntime;
+}
 
 function installChannelRuntimes(params?: { includeTelegram?: boolean; includeWhatsApp?: boolean }) {
-  const runtime = createPluginRuntime();
+  const runtime = createMinimalPluginRuntime();
   setSlackRuntime(runtime);
   if (params?.includeTelegram !== false) {
     setTelegramRuntime(runtime);
@@ -72,13 +81,6 @@ function installChannelRuntimes(params?: { includeTelegram?: boolean; includeWha
 }
 
 describe("runMessageAction context isolation", () => {
-  beforeAll(async () => {
-    ({ createPluginRuntime } = await import("../../plugins/runtime/index.js"));
-    ({ setSlackRuntime } = await import("../../../extensions/slack/src/runtime.js"));
-    ({ setTelegramRuntime } = await import("../../../extensions/telegram/src/runtime.js"));
-    ({ setWhatsAppRuntime } = await import("../../../extensions/whatsapp/src/runtime.js"));
-  });
-
   beforeEach(() => {
     installChannelRuntimes();
     setActivePluginRegistry(
