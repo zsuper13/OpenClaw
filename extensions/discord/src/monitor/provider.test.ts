@@ -104,8 +104,19 @@ describe("monitorDiscordProvider", () => {
   };
 
   beforeEach(() => {
-    vi.resetModules();
     resetDiscordProviderMonitorMocks();
+    vi.doMock("openclaw/plugin-sdk/channel-runtime", async (importOriginal) => {
+      const actual = await importOriginal<typeof import("openclaw/plugin-sdk/channel-runtime")>();
+      return {
+        ...actual,
+        resolveThreadBindingIdleTimeoutMs: vi.fn(() => 24 * 60 * 60 * 1000),
+        resolveThreadBindingMaxAgeMs: vi.fn(() => 0),
+        resolveThreadBindingsEnabled: vi.fn(() => true),
+      };
+    });
+    vi.doMock("./provider.lifecycle.js", () => ({
+      runDiscordGatewayLifecycle: monitorLifecycleMock,
+    }));
     vi.doMock("../accounts.js", () => ({
       resolveDiscordAccount: (...args: Parameters<typeof resolveDiscordAccountMock>) =>
         resolveDiscordAccountMock(...args),

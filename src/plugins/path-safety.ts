@@ -11,7 +11,12 @@ export function safeRealpathSync(targetPath: string, cache?: Map<string, string>
     return cached;
   }
   try {
-    const resolved = fs.realpathSync(targetPath);
+    // Prefer native realpath on Windows to avoid 8.3 short-name aliases (e.g. RUNNER~1)
+    // leaking into normalized paths and test snapshots.
+    const resolved =
+      typeof fs.realpathSync.native === "function"
+        ? fs.realpathSync.native(targetPath)
+        : fs.realpathSync(targetPath);
     cache?.set(targetPath, resolved);
     return resolved;
   } catch {

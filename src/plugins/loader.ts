@@ -23,7 +23,7 @@ import { discoverOpenClawPlugins } from "./discovery.js";
 import { initializeGlobalHookRunner } from "./hook-runner-global.js";
 import { clearPluginInteractiveHandlers } from "./interactive.js";
 import { loadPluginManifestRegistry } from "./manifest-registry.js";
-import { isPathInside, safeStatSync } from "./path-safety.js";
+import { isPathInside, safeRealpathSync, safeStatSync } from "./path-safety.js";
 import { createPluginRegistry, type PluginRecord, type PluginRegistry } from "./registry.js";
 import { resolvePluginCacheInputs } from "./roots.js";
 import { setActivePluginRegistry } from "./runtime.js";
@@ -1057,8 +1057,9 @@ export function loadOpenClawPlugins(options: PluginLoadOptions = {}): PluginRegi
       manifestRecord.setupSource
         ? manifestRecord.setupSource
         : candidate.source;
+    const resolvedLoadSource = safeRealpathOrResolve(loadSource);
     const opened = openBoundaryFileSync({
-      absolutePath: loadSource,
+      absolutePath: resolvedLoadSource,
       rootPath: pluginRoot,
       boundaryLabel: "plugin root",
       rejectHardlinks: candidate.origin !== "bundled",
@@ -1250,9 +1251,5 @@ export function loadOpenClawPlugins(options: PluginLoadOptions = {}): PluginRegi
 }
 
 function safeRealpathOrResolve(value: string): string {
-  try {
-    return fs.realpathSync(value);
-  } catch {
-    return path.resolve(value);
-  }
+  return safeRealpathSync(value) ?? path.resolve(value);
 }
