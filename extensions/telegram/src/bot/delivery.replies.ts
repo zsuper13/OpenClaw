@@ -558,6 +558,10 @@ export async function deliverReplies(params: {
   bot: Bot;
   mediaLocalRoots?: readonly string[];
   replyToMode: ReplyToMode;
+  /** Default reply-to message id (the inbound trigger message). Used as
+   *  fallback when the individual reply payload does not carry its own
+   *  replyToId and replyToMode is not "off". */
+  replyToId?: number;
   textLimit: number;
   thread?: TelegramThreadSpec | null;
   tableMode?: MarkdownTableMode;
@@ -635,7 +639,9 @@ export async function deliverReplies(params: {
     try {
       const deliveredCountBeforeReply = progress.deliveredCount;
       const replyToId =
-        params.replyToMode === "off" ? undefined : resolveTelegramReplyId(reply.replyToId);
+        params.replyToMode === "off"
+          ? undefined
+          : (resolveTelegramReplyId(reply.replyToId) ?? params.replyToId);
       const telegramData = reply.channelData?.telegram as TelegramReplyChannelData | undefined;
       const shouldPinFirstMessage = telegramData?.pin === true;
       const replyMarkup = buildInlineKeyboard(telegramData?.buttons);

@@ -454,6 +454,7 @@ export const dispatchTelegramMessage = async ({
     bot,
     mediaLocalRoots,
     replyToMode,
+    replyToId: draftReplyToMessageId,
     textLimit,
     thread: threadSpec,
     tableMode,
