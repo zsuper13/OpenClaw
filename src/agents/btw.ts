@@ -16,6 +16,7 @@ import {
   type SessionEntry,
 } from "../config/sessions.js";
 import { diagnosticLogger as diag } from "../logging/diagnostic.js";
+import { createAnthropicVertexStreamFnForModel } from "./anthropic-vertex-stream.js";
 import { resolveSessionAuthProfileOverride } from "./auth-profiles/session-override.js";
 import { getApiKeyForModel, requireApiKey } from "./model-auth.js";
 import { ensureOpenClawModelsJson } from "./models-config.js";
@@ -292,29 +293,31 @@ export async function runBtwSideQuestion(
     await blockEmitChain;
   };
 
-  const stream = streamSimple(
-    model,
-    {
-      systemPrompt: buildBtwSystemPrompt(),
-      messages: [
-        ...messages,
-        {
-          role: "user",
-          content: [
-            {
-              type: "text",
-              text: buildBtwQuestionPrompt(params.question, inFlightPrompt),
-            },
-          ],
-          timestamp: Date.now(),
-        },
-      ],
-    },
-    {
-      apiKey,
-      reasoning: resolveSimpleThinkingLevel(params.resolvedThinkLevel),
-      signal: params.opts?.abortSignal,
-    },
+  const context = {
+    systemPrompt: buildBtwSystemPrompt(),
+    messages: [
+      ...messages,
+      {
+        role: "user" as const,
+        content: [
+          {
+            type: "text" as const,
+            text: buildBtwQuestionPrompt(params.question, inFlightPrompt),
+          },
+        ],
+        timestamp: Date.now(),
+      },
+    ],
+  };
+  const streamOptions = {
+    apiKey,
+    reasoning: resolveSimpleThinkingLevel(params.resolvedThinkLevel),
+    signal: params.opts?.abortSignal,
+  };
+  const stream = await Promise.resolve(
+    model.provider === "anthropic-vertex"
+      ? createAnthropicVertexStreamFnForModel(model)(model, context, streamOptions)
+      : streamSimple(model, context, streamOptions),
   );
 
   let finalEvent:

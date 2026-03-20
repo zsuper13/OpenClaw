@@ -146,6 +146,7 @@ export async function modelsStatusCommand(
   // a provider isn't currently selected in config/models).
   const envProbeProviders = [
     "anthropic",
+    "anthropic-vertex",
     "github-copilot",
     "google-vertex",
     "openai",

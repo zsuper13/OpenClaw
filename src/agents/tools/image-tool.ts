@@ -36,6 +36,7 @@ import {
 const DEFAULT_PROMPT = "Describe the image.";
 const ANTHROPIC_IMAGE_PRIMARY = "anthropic/claude-opus-4-6";
 const ANTHROPIC_IMAGE_FALLBACK = "anthropic/claude-opus-4-5";
+const ANTHROPIC_VERTEX_IMAGE_PRIMARY = "anthropic-vertex/claude-opus-4-6";
 const DEFAULT_MAX_IMAGES = 20;
 
 export const __testing = {
@@ -98,13 +99,21 @@ export function resolveImageModelConfigForTool(params: {
     if (primary.provider === "anthropic") {
       return [ANTHROPIC_IMAGE_PRIMARY];
     }
+    if (primary.provider === "anthropic-vertex") {
+      return [ANTHROPIC_VERTEX_IMAGE_PRIMARY];
+    }
     return [];
   })();
+
+  const anthropicFallback =
+    primary.provider === "anthropic-vertex" ? null : ANTHROPIC_IMAGE_FALLBACK;
 
   return buildToolModelConfigFromCandidates({
     explicit,
     agentDir: params.agentDir,
-    candidates: [...primaryCandidates, "openai/gpt-5-mini", ANTHROPIC_IMAGE_FALLBACK],
+    candidates: [...primaryCandidates, "openai/gpt-5-mini", anthropicFallback].filter(
+      (candidate): candidate is string => Boolean(candidate),
+    ),
   });
 }
 

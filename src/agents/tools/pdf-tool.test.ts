@@ -226,6 +226,10 @@ describe("providerSupportsNativePdf", () => {
     expect(providerSupportsNativePdf("anthropic")).toBe(true);
   });
 
+  it("returns false for anthropic-vertex", () => {
+    expect(providerSupportsNativePdf("anthropic-vertex")).toBe(false);
+  });
+
   it("returns true for google", () => {
     expect(providerSupportsNativePdf("google")).toBe(true);
   });
@@ -321,6 +325,22 @@ describe("resolvePdfModelConfigForTool", () => {
       const cfg = withDefaultModel(ANTHROPIC_PDF_MODEL);
       const config = resolvePdfModelConfigForTool({ cfg, agentDir });
       expect(config?.primary).toBe(ANTHROPIC_PDF_MODEL);
+    });
+  });
+
+  it("uses anthropic primary when provider is anthropic-vertex with only Vertex auth", async () => {
+    await withTempAgentDir(async (agentDir) => {
+      const adcDir = await fs.mkdtemp(path.join(os.tmpdir(), "openclaw-adc-"));
+      const credentialsPath = path.join(adcDir, "application_default_credentials.json");
+      await fs.writeFile(credentialsPath, "{}", "utf8");
+      vi.stubEnv("GOOGLE_APPLICATION_CREDENTIALS", credentialsPath);
+      try {
+        const cfg = withDefaultModel("anthropic-vertex/claude-sonnet-4-6");
+        const config = resolvePdfModelConfigForTool({ cfg, agentDir });
+        expect(config?.primary).toBe("openai/gpt-5-mini");
+      } finally {
+        await fs.rm(adcDir, { recursive: true, force: true });
+      }
     });
   });
 });

@@ -5,7 +5,7 @@ import { loadModelCatalog } from "../../agents/model-catalog.js";
 import { shouldSuppressBuiltInModel } from "../../agents/model-suppression.js";
 import { resolveModelWithRegistry } from "../../agents/pi-embedded-runner/model.js";
 import type { OpenClawConfig } from "../../config/config.js";
-import { loadModelRegistry, toModelRow } from "./list.registry.js";
+import { loadModelRegistry, toModelRow, type LoadedModelRegistry } from "./list.registry.js";
 import type { ConfiguredEntry, ModelRow } from "./list.types.js";
 import { isLocalBaseUrl, modelKey } from "./shared.js";
 
@@ -23,6 +23,10 @@ type RowBuilderContext = {
   configuredByKey: ConfiguredByKey;
   discoveredKeys: Set<string>;
   filter: RowFilter;
+};
+
+export type LoadedListModelRegistry = LoadedModelRegistry & {
+  discoveredKeys: Set<string>;
 };
 
 function matchesRowFilter(filter: RowFilter, model: { provider: string; baseUrl?: string }) {
@@ -57,7 +61,7 @@ function buildRow(params: {
 export async function loadListModelRegistry(
   cfg: OpenClawConfig,
   opts?: { sourceConfig?: OpenClawConfig },
-) {
+): Promise<LoadedListModelRegistry> {
   const loaded = await loadModelRegistry(cfg, opts);
   return {
     ...loaded,

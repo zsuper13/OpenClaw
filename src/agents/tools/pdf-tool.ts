@@ -219,7 +219,7 @@ async function runPdfPrompt(params: {
           filename: p.filename,
         }));
 
-        if (provider === "anthropic") {
+        if (provider === "anthropic" || provider === "anthropic-vertex") {
           const text = await anthropicAnalyzePdf({
             apiKey,
             modelId,

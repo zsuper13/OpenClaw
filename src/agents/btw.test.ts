@@ -15,6 +15,7 @@ const requireApiKeyMock = vi.fn();
 const resolveSessionAuthProfileOverrideMock = vi.fn();
 const getActiveEmbeddedRunSnapshotMock = vi.fn();
 const diagDebugMock = vi.fn();
+const createAnthropicVertexStreamFnMock = vi.fn();
 
 vi.mock("@mariozechner/pi-ai", () => ({
   streamSimple: (...args: unknown[]) => streamSimpleMock(...args),
@@ -47,6 +48,12 @@ vi.mock("./pi-embedded-runner/model.js", () => ({
 vi.mock("./model-auth.js", () => ({
   getApiKeyForModel: (...args: unknown[]) => getApiKeyForModelMock(...args),
   requireApiKey: (...args: unknown[]) => requireApiKeyMock(...args),
+}));
+
+vi.mock("./anthropic-vertex-stream.js", () => ({
+  createAnthropicVertexStreamFn: (...args: unknown[]) => createAnthropicVertexStreamFnMock(...args),
+  createAnthropicVertexStreamFnForModel: (...args: unknown[]) =>
+    createAnthropicVertexStreamFnMock(...args),
 }));
 
 vi.mock("./pi-embedded-runner/runs.js", () => ({
@@ -101,6 +108,7 @@ describe("runBtwSideQuestion", () => {
     resolveSessionAuthProfileOverrideMock.mockReset();
     getActiveEmbeddedRunSnapshotMock.mockReset();
     diagDebugMock.mockReset();
+    createAnthropicVertexStreamFnMock.mockReset();
 
     buildSessionContextMock.mockReturnValue({
       messages: [{ role: "user", content: [{ type: "text", text: "hi" }], timestamp: 1 }],
@@ -115,6 +123,7 @@ describe("runBtwSideQuestion", () => {
     requireApiKeyMock.mockReturnValue("secret");
     resolveSessionAuthProfileOverrideMock.mockResolvedValue("profile-1");
     getActiveEmbeddedRunSnapshotMock.mockReturnValue(undefined);
+    createAnthropicVertexStreamFnMock.mockReturnValue(() => makeAsyncEvents([]));
   });
 
   it("streams blocks without persisting BTW data to disk", async () => {
@@ -652,6 +661,71 @@ describe("runBtwSideQuestion", () => {
 
     expect(result).toEqual({ text: "323" });
     expect(buildSessionContextMock).toHaveBeenCalled();
+  });
+
+  it("uses the anthropic-vertex transport for Vertex side questions", async () => {
+    vi.stubEnv("ANTHROPIC_VERTEX_PROJECT_ID", "");
+    vi.stubEnv("GOOGLE_CLOUD_PROJECT", "");
+    vi.stubEnv("GOOGLE_CLOUD_PROJECT_ID", "");
+    resolveModelWithRegistryMock.mockReturnValue({
+      provider: "anthropic-vertex",
+      id: "claude-sonnet-4-6",
+      api: "anthropic-messages",
+      baseUrl: "https://europe-west4-aiplatform.googleapis.com",
+    });
+    getApiKeyForModelMock.mockResolvedValue({
+      apiKey: "gcp-vertex-credentials",
+      mode: "api-key",
+      source: "gcloud adc",
+    });
+    requireApiKeyMock.mockReturnValue("gcp-vertex-credentials");
+    createAnthropicVertexStreamFnMock.mockReturnValue(() =>
+      makeAsyncEvents([
+        {
+          type: "done",
+          reason: "stop",
+          message: {
+            role: "assistant",
+            content: [{ type: "text", text: "Vertex answer." }],
+            provider: "anthropic-vertex",
+            api: "anthropic-messages",
+            model: "claude-sonnet-4-6",
+            stopReason: "stop",
+            usage: {
+              input: 1,
+              output: 2,
+              cacheRead: 0,
+              cacheWrite: 0,
+              totalTokens: 3,
+              cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+            },
+            timestamp: Date.now(),
+          },
+        },
+      ]),
+    );
+
+    const result = await runBtwSideQuestion({
+      cfg: {} as never,
+      agentDir: "/tmp/agent",
+      provider: "anthropic-vertex",
+      model: "claude-sonnet-4-6",
+      question: "What changed?",
+      sessionEntry: createSessionEntry(),
+      resolvedReasoningLevel: "off",
+      opts: {},
+      isNewSession: false,
+    });
+
+    expect(result).toEqual({ text: "Vertex answer." });
+    expect(createAnthropicVertexStreamFnMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        provider: "anthropic-vertex",
+        id: "claude-sonnet-4-6",
+        baseUrl: "https://europe-west4-aiplatform.googleapis.com",
+      }),
+    );
+    expect(streamSimpleMock).not.toHaveBeenCalled();
   });
 
   it("does not log transcript persistence warnings because BTW no longer writes to disk", async () => {

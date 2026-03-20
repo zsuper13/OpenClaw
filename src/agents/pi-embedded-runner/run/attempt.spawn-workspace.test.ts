@@ -34,6 +34,7 @@ const hoisted = vi.hoisted(() => {
   const resolveSandboxContextMock = vi.fn();
   const subscribeEmbeddedPiSessionMock = vi.fn();
   const acquireSessionWriteLockMock = vi.fn();
+  const createAnthropicVertexStreamFnMock = vi.fn();
   const resolveBootstrapContextForRunMock = vi.fn<() => Promise<BootstrapContext>>(async () => ({
     bootstrapFiles: [],
     contextFiles: [],
@@ -53,6 +54,7 @@ const hoisted = vi.hoisted(() => {
     resolveSandboxContextMock,
     subscribeEmbeddedPiSessionMock,
     acquireSessionWriteLockMock,
+    createAnthropicVertexStreamFnMock,
     resolveBootstrapContextForRunMock,
     getGlobalHookRunnerMock,
     sessionManager,
@@ -208,6 +210,11 @@ vi.mock("../../openai-ws-stream.js", () => ({
   releaseWsSession: () => {},
 }));
 
+vi.mock("../../anthropic-vertex-stream.js", () => ({
+  createAnthropicVertexStreamFn: (...args: unknown[]) =>
+    hoisted.createAnthropicVertexStreamFnMock(...args),
+}));
+
 vi.mock("../../anthropic-payload-log.js", () => ({
   createAnthropicPayloadLogger: () => undefined,
 }));
@@ -282,6 +289,7 @@ function resetEmbeddedAttemptHarness(
   hoisted.acquireSessionWriteLockMock.mockReset().mockResolvedValue({
     release: async () => {},
   });
+  hoisted.createAnthropicVertexStreamFnMock.mockReset().mockReturnValue(vi.fn());
   hoisted.resolveBootstrapContextForRunMock.mockReset().mockResolvedValue({
     bootstrapFiles: [],
     contextFiles: [],
@@ -819,5 +827,213 @@ describe("runEmbeddedAttempt context engine sessionKey forwarding", () => {
         return params.sessionKey === sessionKey;
       }),
     ).toBe(true);
+  });
+});
+
+describe("runEmbeddedAttempt anthropic-vertex stream selection", () => {
+  const tempPaths: string[] = [];
+
+  beforeEach(() => {
+    resetEmbeddedAttemptHarness({
+      subscribeImpl: createSubscriptionMock,
+    });
+  });
+
+  afterEach(async () => {
+    await cleanupTempPaths(tempPaths);
+  });
+
+  it("builds the Vertex stream fn using Google project and region fallbacks", async () => {
+    const workspaceDir = await fs.mkdtemp(path.join(os.tmpdir(), "openclaw-vertex-workspace-"));
+    const agentDir = await fs.mkdtemp(path.join(os.tmpdir(), "openclaw-vertex-agent-"));
+    const sessionFile = path.join(workspaceDir, "session.jsonl");
+    tempPaths.push(workspaceDir, agentDir);
+    await fs.writeFile(sessionFile, "", "utf8");
+
+    hoisted.createAgentSessionMock.mockImplementation(async () => ({
+      session: createDefaultEmbeddedSession(),
+    }));
+
+    const originalGoogleProject = process.env.GOOGLE_CLOUD_PROJECT;
+    const originalProject = process.env.GOOGLE_CLOUD_PROJECT_ID;
+    const originalLocation = process.env.GOOGLE_CLOUD_LOCATION;
+    delete process.env.GOOGLE_CLOUD_PROJECT;
+    process.env.GOOGLE_CLOUD_PROJECT_ID = "vertex-project-id";
+    process.env.GOOGLE_CLOUD_LOCATION = "us-east5";
+
+    try {
+      const result = await runEmbeddedAttempt({
+        sessionId: "embedded-session",
+        sessionKey: "agent:main:vertex",
+        sessionFile,
+        workspaceDir,
+        agentDir,
+        config: {},
+        prompt: "hello",
+        timeoutMs: 10_000,
+        runId: "run-anthropic-vertex",
+        provider: "anthropic-vertex",
+        modelId: "claude-sonnet-4-6",
+        model: {
+          api: "anthropic-messages",
+          provider: "anthropic-vertex",
+          compat: {},
+          contextWindow: 200000,
+          input: ["text", "image"],
+        } as unknown as Model<Api>,
+        authStorage: {} as AuthStorage,
+        modelRegistry: {} as ModelRegistry,
+        thinkLevel: "off",
+        senderIsOwner: true,
+        disableMessageTool: true,
+      });
+
+      expect(result.promptError).toBeNull();
+      expect(hoisted.createAnthropicVertexStreamFnMock).toHaveBeenCalledWith(
+        "vertex-project-id",
+        "us-east5",
+      );
+    } finally {
+      if (originalGoogleProject === undefined) {
+        delete process.env.GOOGLE_CLOUD_PROJECT;
+      } else {
+        process.env.GOOGLE_CLOUD_PROJECT = originalGoogleProject;
+      }
+      if (originalProject === undefined) {
+        delete process.env.GOOGLE_CLOUD_PROJECT_ID;
+      } else {
+        process.env.GOOGLE_CLOUD_PROJECT_ID = originalProject;
+      }
+      if (originalLocation === undefined) {
+        delete process.env.GOOGLE_CLOUD_LOCATION;
+      } else {
+        process.env.GOOGLE_CLOUD_LOCATION = originalLocation;
+      }
+    }
+  });
+
+  it("omits the projectId when ADC credentials are available without an explicit project", async () => {
+    const workspaceDir = await fs.mkdtemp(path.join(os.tmpdir(), "openclaw-vertex-workspace-"));
+    const agentDir = await fs.mkdtemp(path.join(os.tmpdir(), "openclaw-vertex-agent-"));
+    const sessionFile = path.join(workspaceDir, "session.jsonl");
+    tempPaths.push(workspaceDir, agentDir);
+    await fs.writeFile(sessionFile, "", "utf8");
+
+    hoisted.createAgentSessionMock.mockImplementation(async () => ({
+      session: createDefaultEmbeddedSession(),
+    }));
+
+    const originalGoogleProject = process.env.GOOGLE_CLOUD_PROJECT;
+    const originalProject = process.env.GOOGLE_CLOUD_PROJECT_ID;
+    const originalLocation = process.env.GOOGLE_CLOUD_LOCATION;
+    delete process.env.GOOGLE_CLOUD_PROJECT;
+    delete process.env.GOOGLE_CLOUD_PROJECT_ID;
+    process.env.GOOGLE_CLOUD_LOCATION = "us-central1";
+
+    try {
+      const result = await runEmbeddedAttempt({
+        sessionId: "embedded-session",
+        sessionKey: "agent:main:vertex-adc",
+        sessionFile,
+        workspaceDir,
+        agentDir,
+        config: {},
+        prompt: "hello",
+        timeoutMs: 10_000,
+        runId: "run-anthropic-vertex-adc",
+        provider: "anthropic-vertex",
+        modelId: "claude-sonnet-4-6",
+        model: {
+          api: "anthropic-messages",
+          provider: "anthropic-vertex",
+          compat: {},
+          contextWindow: 200000,
+          input: ["text", "image"],
+        } as unknown as Model<Api>,
+        authStorage: {} as AuthStorage,
+        modelRegistry: {} as ModelRegistry,
+        thinkLevel: "off",
+        senderIsOwner: true,
+        disableMessageTool: true,
+      });
+
+      expect(result.promptError).toBeNull();
+      expect(hoisted.createAnthropicVertexStreamFnMock).toHaveBeenCalledWith(
+        undefined,
+        "us-central1",
+      );
+    } finally {
+      if (originalGoogleProject === undefined) {
+        delete process.env.GOOGLE_CLOUD_PROJECT;
+      } else {
+        process.env.GOOGLE_CLOUD_PROJECT = originalGoogleProject;
+      }
+      if (originalProject === undefined) {
+        delete process.env.GOOGLE_CLOUD_PROJECT_ID;
+      } else {
+        process.env.GOOGLE_CLOUD_PROJECT_ID = originalProject;
+      }
+      if (originalLocation === undefined) {
+        delete process.env.GOOGLE_CLOUD_LOCATION;
+      } else {
+        process.env.GOOGLE_CLOUD_LOCATION = originalLocation;
+      }
+    }
+  });
+
+  it("uses the selected model baseUrl region before env fallbacks", async () => {
+    const workspaceDir = await fs.mkdtemp(path.join(os.tmpdir(), "openclaw-vertex-workspace-"));
+    const agentDir = await fs.mkdtemp(path.join(os.tmpdir(), "openclaw-vertex-agent-"));
+    const sessionFile = path.join(workspaceDir, "session.jsonl");
+    tempPaths.push(workspaceDir, agentDir);
+    await fs.writeFile(sessionFile, "", "utf8");
+
+    hoisted.createAgentSessionMock.mockImplementation(async () => ({
+      session: createDefaultEmbeddedSession(),
+    }));
+
+    const originalLocation = process.env.GOOGLE_CLOUD_LOCATION;
+    process.env.GOOGLE_CLOUD_LOCATION = "us-central1";
+
+    try {
+      const result = await runEmbeddedAttempt({
+        sessionId: "embedded-session",
+        sessionKey: "agent:main:vertex-baseurl",
+        sessionFile,
+        workspaceDir,
+        agentDir,
+        config: {},
+        prompt: "hello",
+        timeoutMs: 10_000,
+        runId: "run-anthropic-vertex-baseurl",
+        provider: "anthropic-vertex",
+        modelId: "claude-sonnet-4-6",
+        model: {
+          api: "anthropic-messages",
+          provider: "anthropic-vertex",
+          baseUrl: "https://europe-west4-aiplatform.googleapis.com",
+          compat: {},
+          contextWindow: 200000,
+          input: ["text", "image"],
+        } as unknown as Model<Api>,
+        authStorage: {} as AuthStorage,
+        modelRegistry: {} as ModelRegistry,
+        thinkLevel: "off",
+        senderIsOwner: true,
+        disableMessageTool: true,
+      });
+
+      expect(result.promptError).toBeNull();
+      expect(hoisted.createAnthropicVertexStreamFnMock).toHaveBeenCalledWith(
+        undefined,
+        "europe-west4",
+      );
+    } finally {
+      if (originalLocation === undefined) {
+        delete process.env.GOOGLE_CLOUD_LOCATION;
+      } else {
+        process.env.GOOGLE_CLOUD_LOCATION = originalLocation;
+      }
+    }
   });
 });

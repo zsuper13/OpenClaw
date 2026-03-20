@@ -26,6 +26,10 @@ describe("isCacheTtlEligibleProvider", () => {
     expect(isCacheTtlEligibleProvider("anthropic", "claude-sonnet-4-20250514")).toBe(true);
   });
 
+  it("allows anthropic-vertex Claude models", () => {
+    expect(isCacheTtlEligibleProvider("anthropic-vertex", "claude-sonnet-4-6")).toBe(true);
+  });
+
   it("allows moonshot and zai providers", () => {
     expect(isCacheTtlEligibleProvider("moonshot", "kimi-k2.5")).toBe(true);
     expect(isCacheTtlEligibleProvider("zai", "glm-5")).toBe(true);
@@ -46,5 +50,6 @@ describe("isCacheTtlEligibleProvider", () => {
   it("rejects unsupported providers and models", () => {
     expect(isCacheTtlEligibleProvider("openai", "gpt-4o")).toBe(false);
     expect(isCacheTtlEligibleProvider("openrouter", "openai/gpt-4o")).toBe(false);
+    expect(isCacheTtlEligibleProvider("anthropic-vertex", "not-claude")).toBe(false);
   });
 });

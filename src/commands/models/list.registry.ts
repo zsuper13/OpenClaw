@@ -19,6 +19,13 @@ import {
 import type { ModelRow } from "./list.types.js";
 import { isLocalBaseUrl, modelKey } from "./shared.js";
 
+export type LoadedModelRegistry = {
+  registry: ModelRegistry;
+  models: Model<Api>[];
+  availableKeys: Set<string> | undefined;
+  availabilityErrorMessage: string | undefined;
+};
+
 const hasAuthForProvider = (
   provider: string,
   cfg?: OpenClawConfig,
@@ -99,7 +106,7 @@ function loadAvailableModels(registry: ModelRegistry): Model<Api>[] {
 export async function loadModelRegistry(
   _cfg: OpenClawConfig,
   _opts?: { sourceConfig?: OpenClawConfig },
-) {
+): Promise<LoadedModelRegistry> {
   const agentDir = resolveOpenClawAgentDir();
   const authStorage = discoverAuthStorage(agentDir);
   const registry = discoverModels(authStorage, agentDir);

@@ -35,6 +35,7 @@ import { normalizeMessageChannel } from "../../utils/message-channel.js";
 import { isReasoningTagProvider } from "../../utils/provider-utils.js";
 import { resolveOpenClawAgentDir } from "../agent-paths.js";
 import { resolveSessionAgentId, resolveSessionAgentIds } from "../agent-scope.js";
+import { createAnthropicVertexStreamFnForModel } from "../anthropic-vertex-stream.js";
 import type { ExecElevatedDefaults } from "../bash-tools.js";
 import { makeBootstrapWarn, resolveBootstrapContextForRun } from "../bootstrap-files.js";
 import { listChannelSupportedActions, resolveChannelMessageToolHints } from "../channel-tools.js";
@@ -840,6 +841,8 @@ export async function compactEmbeddedPiSessionDirect(
             providerBaseUrl,
           }),
         );
+      } else if (model.provider === "anthropic-vertex") {
+        session.agent.streamFn = createAnthropicVertexStreamFnForModel(model);
       }
 
       try {

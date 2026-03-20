@@ -1,3 +1,4 @@
+import { hasAnthropicVertexAvailableAuth } from "../agents/anthropic-vertex-provider.js";
 import { DEFAULT_CONTEXT_TOKENS } from "../agents/defaults.js";
 import { normalizeProviderId, parseModelRef } from "../agents/model-selection.js";
 import { DEFAULT_AGENT_MAX_CONCURRENT, DEFAULT_SUBAGENT_MAX_CONCURRENT } from "./agent-limits.js";
@@ -74,20 +75,22 @@ function resolveModelCost(
 function resolveAnthropicDefaultAuthMode(cfg: OpenClawConfig): AnthropicAuthDefaultsMode | null {
   const profiles = cfg.auth?.profiles ?? {};
   const anthropicProfiles = Object.entries(profiles).filter(
-    ([, profile]) => profile?.provider === "anthropic",
+    ([, profile]) => profile?.provider === "anthropic" || profile?.provider === "anthropic-vertex",
   );
 
-  const order = cfg.auth?.order?.anthropic ?? [];
-  for (const profileId of order) {
-    const entry = profiles[profileId];
-    if (!entry || entry.provider !== "anthropic") {
-      continue;
-    }
-    if (entry.mode === "api_key") {
-      return "api_key";
-    }
-    if (entry.mode === "oauth" || entry.mode === "token") {
-      return "oauth";
+  for (const provider of ["anthropic", "anthropic-vertex"] as const) {
+    const order = cfg.auth?.order?.[provider] ?? [];
+    for (const profileId of order) {
+      const entry = profiles[profileId];
+      if (!entry || (entry.provider !== "anthropic" && entry.provider !== "anthropic-vertex")) {
+        continue;
+      }
+      if (entry.mode === "api_key") {
+        return "api_key";
+      }
+      if (entry.mode === "oauth" || entry.mode === "token") {
+        return "oauth";
+      }
     }
   }
 
@@ -106,6 +109,9 @@ function resolveAnthropicDefaultAuthMode(cfg: OpenClawConfig): AnthropicAuthDefa
     return "oauth";
   }
   if (process.env.ANTHROPIC_API_KEY?.trim()) {
+    return "api_key";
+  }
+  if (hasAnthropicVertexAvailableAuth(process.env)) {
     return "api_key";
   }
   return null;
@@ -446,6 +452,7 @@ export function applyContextPruningDefaults(cfg: OpenClawConfig): OpenClawConfig
       Boolean(
         parsed &&
         (parsed.provider === "anthropic" ||
+          parsed.provider === "anthropic-vertex" ||
           (parsed.provider === "amazon-bedrock" &&
             parsed.model.toLowerCase().includes("anthropic.claude"))),
       );

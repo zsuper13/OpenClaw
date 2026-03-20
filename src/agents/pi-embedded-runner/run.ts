@@ -62,6 +62,7 @@ import {
   pickFallbackThinkingLevel,
   type FailoverReason,
 } from "../pi-embedded-helpers.js";
+import { isAnthropicProviderFamily } from "../provider-capabilities.js";
 import { ensureRuntimePluginsLoaded } from "../runtime-plugins.js";
 import { derivePromptTokens, normalizeUsage, type UsageLike } from "../usage.js";
 import { redactRunIdentifier, resolveRunWorkspaceDir } from "../workspace-run.js";
@@ -923,8 +924,9 @@ export async function runEmbeddedPiAgent(
           attemptedThinking.add(thinkLevel);
           await fs.mkdir(resolvedWorkspace, { recursive: true });
 
-          const prompt =
-            provider === "anthropic" ? scrubAnthropicRefusalMagic(params.prompt) : params.prompt;
+          const prompt = isAnthropicProviderFamily(provider)
+            ? scrubAnthropicRefusalMagic(params.prompt)
+            : params.prompt;
 
           const attempt = await runEmbeddedAttempt({
             sessionId: params.sessionId,
