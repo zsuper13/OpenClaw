@@ -62,8 +62,7 @@ const WEB_RUNTIME_SECRET_PATH_PREFIXES = [
   "tools.web.search.",
   "tools.web.fetch.firecrawl.",
 ] as const;
-const PLUGIN_WEB_SEARCH_SECRET_PATH_RE =
-  /^plugins\.entries\.[^.]+\.config\.webSearch\.apiKey$/;
+const PLUGIN_WEB_SEARCH_SECRET_PATH_RE = /^plugins\.entries\.[^.]+\.config\.webSearch\.apiKey$/;
 const PLUGIN_WEB_SEARCH_SECRET_TARGET_ID_RE =
   /^plugins\.entries\.(\*|[^.]+)\.config\.webSearch\.apiKey$/;
 
