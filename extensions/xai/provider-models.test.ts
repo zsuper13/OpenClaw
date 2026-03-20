@@ -16,6 +16,19 @@ describe("xai provider models", () => {
     });
   });
 
+  it("publishes Grok 4.20 reasoning and non-reasoning models", () => {
+    expect(resolveXaiCatalogEntry("grok-4.20-reasoning")).toMatchObject({
+      id: "grok-4.20-reasoning",
+      reasoning: true,
+      contextWindow: 2_000_000,
+    });
+    expect(resolveXaiCatalogEntry("grok-4.20-non-reasoning")).toMatchObject({
+      id: "grok-4.20-non-reasoning",
+      reasoning: false,
+      contextWindow: 2_000_000,
+    });
+  });
+
   it("marks current Grok families as modern while excluding multi-agent ids", () => {
     expect(isModernXaiModel("grok-4.20-experimental-beta-0304-reasoning")).toBe(true);
     expect(isModernXaiModel("grok-code-fast-1")).toBe(true);

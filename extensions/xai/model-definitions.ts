@@ -71,6 +71,18 @@ const XAI_MODEL_CATALOG = [
     contextWindow: XAI_LARGE_CONTEXT_WINDOW,
   },
   {
+    id: "grok-4.20-reasoning",
+    name: "Grok 4.20 (Reasoning)",
+    reasoning: true,
+    contextWindow: XAI_LARGE_CONTEXT_WINDOW,
+  },
+  {
+    id: "grok-4.20-non-reasoning",
+    name: "Grok 4.20 (Non-Reasoning)",
+    reasoning: false,
+    contextWindow: XAI_LARGE_CONTEXT_WINDOW,
+  },
+  {
     id: "grok-code-fast-1",
     name: "Grok Code Fast 1",
     reasoning: true,
