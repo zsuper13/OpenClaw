@@ -1,38 +1,69 @@
 import fs from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { OpenClawConfig } from "../config/config.js";
 import { captureEnv } from "../test-utils/env.js";
 import { isRecord } from "../utils.js";
 import { loadEnabledBundleMcpConfig } from "./bundle-mcp.js";
-import { createBundleMcpTempHarness, createBundleProbePlugin } from "./bundle-mcp.test-support.js";
+import { clearPluginManifestRegistryCache } from "./manifest-registry.js";
+
+const tempDirs: string[] = [];
 
 function getServerArgs(value: unknown): unknown[] | undefined {
   return isRecord(value) && Array.isArray(value.args) ? value.args : undefined;
 }
 
-function normalizePath(p: string | undefined): string {
-  return p?.replace(/\\/g, "/").toLowerCase() ?? "";
+async function createTempDir(prefix: string): Promise<string> {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), prefix));
+  tempDirs.push(dir);
+  return dir;
 }
 
-const tempHarness = createBundleMcpTempHarness();
-
 afterEach(async () => {
-  await tempHarness.cleanup();
+  clearPluginManifestRegistryCache();
+  await Promise.all(
+    tempDirs.splice(0, tempDirs.length).map((dir) => fs.rm(dir, { recursive: true, force: true })),
+  );
 });
 
 describe("loadEnabledBundleMcpConfig", () => {
   it("loads enabled Claude bundle MCP config and absolutizes relative args", async () => {
     const env = captureEnv(["HOME", "USERPROFILE", "OPENCLAW_HOME", "OPENCLAW_STATE_DIR"]);
     try {
-      const homeDir = await tempHarness.createTempDir("openclaw-bundle-mcp-home-");
-      const workspaceDir = await tempHarness.createTempDir("openclaw-bundle-mcp-workspace-");
+      const homeDir = await createTempDir("openclaw-bundle-mcp-home-");
+      const workspaceDir = await createTempDir("openclaw-bundle-mcp-workspace-");
       process.env.HOME = homeDir;
       process.env.USERPROFILE = homeDir;
       delete process.env.OPENCLAW_HOME;
       delete process.env.OPENCLAW_STATE_DIR;
 
-      const { pluginRoot, serverPath } = await createBundleProbePlugin(homeDir);
+      const pluginRoot = path.join(homeDir, ".openclaw", "extensions", "bundle-probe");
+      const serverPath = path.join(pluginRoot, "servers", "probe.mjs");
+      await fs.mkdir(path.join(pluginRoot, ".claude-plugin"), { recursive: true });
+      await fs.mkdir(path.dirname(serverPath), { recursive: true });
+      await fs.writeFile(serverPath, "export {};\n", "utf-8");
+      await fs.writeFile(
+        path.join(pluginRoot, ".claude-plugin", "plugin.json"),
+        `${JSON.stringify({ name: "bundle-probe" }, null, 2)}\n`,
+        "utf-8",
+      );
+      await fs.writeFile(
+        path.join(pluginRoot, ".mcp.json"),
+        `${JSON.stringify(
+          {
+            mcpServers: {
+              bundleProbe: {
+                command: "node",
+                args: ["./servers/probe.mjs"],
+              },
+            },
+          },
+          null,
+          2,
+        )}\n`,
+        "utf-8",
+      );
 
       const config: OpenClawConfig = {
         plugins: {
@@ -59,12 +90,8 @@ describe("loadEnabledBundleMcpConfig", () => {
       if (!loadedServerPath) {
         throw new Error("expected bundled MCP args to include the server path");
       }
-      expect(normalizePath(await fs.realpath(loadedServerPath))).toBe(
-        normalizePath(resolvedServerPath),
-      );
-      expect(normalizePath(await fs.realpath(loadedServer.cwd as string))).toBe(
-        normalizePath(resolvedPluginRoot),
-      );
+      expect(await fs.realpath(loadedServerPath)).toBe(resolvedServerPath);
+      expect(loadedServer.cwd).toBe(resolvedPluginRoot);
     } finally {
       env.restore();
     }
@@ -73,8 +100,8 @@ describe("loadEnabledBundleMcpConfig", () => {
   it("merges inline bundle MCP servers and skips disabled bundles", async () => {
     const env = captureEnv(["HOME", "USERPROFILE", "OPENCLAW_HOME", "OPENCLAW_STATE_DIR"]);
     try {
-      const homeDir = await tempHarness.createTempDir("openclaw-bundle-inline-home-");
-      const workspaceDir = await tempHarness.createTempDir("openclaw-bundle-inline-workspace-");
+      const homeDir = await createTempDir("openclaw-bundle-inline-home-");
+      const workspaceDir = await createTempDir("openclaw-bundle-inline-workspace-");
       process.env.HOME = homeDir;
       process.env.USERPROFILE = homeDir;
       delete process.env.OPENCLAW_HOME;
@@ -143,10 +170,8 @@ describe("loadEnabledBundleMcpConfig", () => {
   it("resolves inline Claude MCP paths from the plugin root and expands CLAUDE_PLUGIN_ROOT", async () => {
     const env = captureEnv(["HOME", "USERPROFILE", "OPENCLAW_HOME", "OPENCLAW_STATE_DIR"]);
     try {
-      const homeDir = await tempHarness.createTempDir("openclaw-bundle-inline-placeholder-home-");
-      const workspaceDir = await tempHarness.createTempDir(
-        "openclaw-bundle-inline-placeholder-workspace-",
-      );
+      const homeDir = await createTempDir("openclaw-bundle-inline-placeholder-home-");
+      const workspaceDir = await createTempDir("openclaw-bundle-inline-placeholder-workspace-");
       process.env.HOME = homeDir;
       process.env.USERPROFILE = homeDir;
       delete process.env.OPENCLAW_HOME;
@@ -154,11 +179,6 @@ describe("loadEnabledBundleMcpConfig", () => {
 
       const pluginRoot = path.join(homeDir, ".openclaw", "extensions", "inline-claude");
       await fs.mkdir(path.join(pluginRoot, ".claude-plugin"), { recursive: true });
-      await fs.mkdir(path.join(pluginRoot, "bin"), { recursive: true });
-      await fs.mkdir(path.join(pluginRoot, "servers"), { recursive: true });
-      await fs.writeFile(path.join(pluginRoot, "bin", "server.sh"), "#!/bin/sh\n", "utf-8");
-      await fs.writeFile(path.join(pluginRoot, "servers", "probe.mjs"), "export {};\n", "utf-8");
-      await fs.writeFile(path.join(pluginRoot, "local-probe.mjs"), "export {};\n", "utf-8");
       await fs.writeFile(
         path.join(pluginRoot, ".claude-plugin", "plugin.json"),
         `${JSON.stringify(
@@ -194,27 +214,17 @@ describe("loadEnabledBundleMcpConfig", () => {
       const resolvedPluginRoot = await fs.realpath(pluginRoot);
 
       expect(loaded.diagnostics).toEqual([]);
-      const inlineProbe = loaded.config.mcpServers.inlineProbe as {
-        command?: string;
-        args?: string[];
-        cwd?: string;
-        env?: Record<string, string>;
-      };
-      expect(normalizePath(await fs.realpath(inlineProbe.command ?? ""))).toBe(
-        normalizePath(await fs.realpath(path.join(resolvedPluginRoot, "bin", "server.sh"))),
-      );
-      expect(await Promise.all(inlineProbe.args?.map((entry) => fs.realpath(entry)) ?? [])).toEqual(
-        [
-          await fs.realpath(path.join(resolvedPluginRoot, "servers", "probe.mjs")),
-          await fs.realpath(path.join(resolvedPluginRoot, "local-probe.mjs")),
+      expect(loaded.config.mcpServers.inlineProbe).toEqual({
+        command: path.join(resolvedPluginRoot, "bin", "server.sh"),
+        args: [
+          path.join(resolvedPluginRoot, "servers", "probe.mjs"),
+          path.join(resolvedPluginRoot, "local-probe.mjs"),
         ],
-      );
-      expect(normalizePath(await fs.realpath(inlineProbe.cwd ?? ""))).toBe(
-        normalizePath(resolvedPluginRoot),
-      );
-      expect(normalizePath(await fs.realpath(inlineProbe.env?.PLUGIN_ROOT ?? ""))).toBe(
-        normalizePath(resolvedPluginRoot),
-      );
+        cwd: resolvedPluginRoot,
+        env: {
+          PLUGIN_ROOT: resolvedPluginRoot,
+        },
+      });
     } finally {
       env.restore();
     }

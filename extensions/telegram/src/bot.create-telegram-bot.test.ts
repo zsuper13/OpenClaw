@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import type { GetReplyOptions, MsgContext } from "openclaw/plugin-sdk/reply-runtime";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { escapeRegExp, formatEnvelopeTimestamp } from "../../../test/helpers/envelope-timestamp.js";
@@ -1258,19 +1259,20 @@ describe("createTelegramBot", () => {
   });
 
   it("sends GIF replies as animations", async () => {
-    replySpy.mockResolvedValueOnce({
-      text: "caption",
-      mediaUrl: "https://example.com/fun",
-    });
-    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
-      new Response(Buffer.from("GIF89a"), {
-        status: 200,
-        headers: {
-          "content-type": "image/gif",
-        },
-      }),
-    );
-    try {
+    await withIsolatedStateDirAsync(async () => {
+      const stateDir = process.env.OPENCLAW_STATE_DIR;
+      if (!stateDir) {
+        throw new Error("OPENCLAW_STATE_DIR is required for media root setup");
+      }
+      const mediaDir = path.join(stateDir, "media");
+      fs.mkdirSync(mediaDir, { recursive: true });
+      const gifPath = path.join(mediaDir, "fun.gif");
+      fs.writeFileSync(gifPath, Buffer.from("GIF89a"));
+      replySpy.mockResolvedValueOnce({
+        text: "caption",
+        mediaUrl: pathToFileURL(gifPath).toString(),
+      });
+
       createTelegramBot({ token: "tok" });
       const handler = getOnHandler("message") as (ctx: Record<string, unknown>) => Promise<void>;
 
@@ -1293,9 +1295,7 @@ describe("createTelegramBot", () => {
         reply_to_message_id: undefined,
       });
       expect(sendPhotoSpy).not.toHaveBeenCalled();
-    } finally {
-      fetchSpy.mockRestore();
-    }
+    });
   });
 
   function resetHarnessSpies() {
